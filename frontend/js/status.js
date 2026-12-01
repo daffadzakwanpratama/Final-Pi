@@ -21,18 +21,92 @@ if (!orderId) {
 }
 
 document.getElementById('orderIdText').textContent = `#${orderId}`;
+if (localStorage.getItem('active_order_id') !== String(orderId)) {
+  localStorage.setItem('active_order_id', String(orderId));
+  localStorage.removeItem('active_order_expires_at');
+}
 lucide.createIcons();
+
+let statusCountdownInterval = null;
+
+function formatCountdown(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const secs = String(totalSec % 60).padStart(2, '0');
+  return `${mins}:${secs}`;
+}
+
+function startCompletionCountdown() {
+  const box = document.getElementById('orderCountdownBox');
+  const valEl = document.getElementById('orderCountdownVal');
+  const textEl = document.getElementById('orderCountdownText');
+  if (!box || !valEl || !textEl) return;
+
+  let expiresAt = Number(localStorage.getItem('active_order_expires_at') || 0);
+  if (!expiresAt) {
+    expiresAt = Date.now() + 60 * 60 * 1000; // 1 jam
+    localStorage.setItem('active_order_expires_at', String(expiresAt));
+  }
+
+  box.style.display = 'flex';
+
+  const tick = () => {
+    const remaining = expiresAt - Date.now();
+    if (remaining <= 0) {
+      clearInterval(statusCountdownInterval);
+      statusCountdownInterval = null;
+      localStorage.removeItem('active_order_id');
+      localStorage.removeItem('active_order_expires_at');
+      textEl.textContent = 'Masa pintasan status pesanan (1 jam) telah berakhir. Terima kasih sudah berkunjung!';
+      return;
+    }
+    valEl.textContent = formatCountdown(remaining);
+  };
+
+  tick();
+  if (statusCountdownInterval) clearInterval(statusCountdownInterval);
+  statusCountdownInterval = setInterval(tick, 1000);
+}
 
 /**
  * 2. Mengambil data status pesanan terbaru dari API backend
+ * @param {boolean} [isManualCheck=false] - True jika dipicu oleh klik tombol "Cek Status Pembayaran"
  */
-async function dapatkanStatus() {
+async function dapatkanStatus(isManualCheck = false) {
+  const btnCek = document.getElementById('btnCekPembayaran');
+  if (isManualCheck && btnCek) {
+    btnCek.disabled = true;
+    btnCek.innerHTML = '<i data-lucide="loader-circle" style="width:15px; height:15px;"></i> Mengecek status pembayaran...';
+    lucide.createIcons();
+  }
+
   try {
     const data = await API.get(`/api/orders/${orderId}/status`);
     perbaruiUI(data);
+
+    if (isManualCheck && data.order) {
+      const sp = data.order.status_pembayaran;
+      if (sp === 'Sudah Bayar') {
+        showToast('Pembayaran berhasil! Pesanan Anda sudah berstatus Lunas.', 'success');
+      } else if (sp === 'Gagal') {
+        showToast('Pembayaran gagal atau kedaluwarsa. Klik "Bayar Sekarang" untuk mencoba lagi.', 'error');
+      } else {
+        showToast('Pembayaran belum masuk. Pastikan transaksi sudah diselesaikan di aplikasi/simulator.', 'info');
+      }
+    }
   } catch (err) {
-    document.getElementById('statusAlertBox').innerHTML =
-      `<span style="color:var(--status-waiting-text)">Koneksi terputus. Mencoba menghubungkan kembali...</span>`;
+    if (isManualCheck) {
+      showToast('Gagal mengecek status pembayaran. Periksa koneksi Anda.', 'error');
+    } else {
+      document.getElementById('statusAlertBox').innerHTML =
+        `<span style="color:var(--status-waiting-text)">Koneksi terputus. Mencoba menghubungkan kembali...</span>`;
+    }
+  } finally {
+    if (isManualCheck && btnCek) {
+      btnCek.disabled = false;
+      btnCek.innerHTML = '<i data-lucide="refresh-cw" style="width:15px; height:15px;"></i> Cek Status Pembayaran';
+      lucide.createIcons();
+    }
   }
 }
 
@@ -74,9 +148,13 @@ function perbaruiUI(data) {
         pBadge.style.borderColor = '#f8b4b4';
       }
 
-      // Jika pembayaran online nontunai belum lunas atau gagal, izinkan bayar ulang secara aman via /retry-payment
+      // Jika pembayaran online nontunai belum lunas atau gagal, izinkan bayar ulang & cek status secara aman
       if (order.metode_pembayaran === 'nontunai') {
-        document.getElementById('btnBayarUlangContainer').style.display = 'block';
+        document.getElementById('btnBayarUlangContainer').style.display = 'flex';
+        const btnCek = document.getElementById('btnCekPembayaran');
+        if (btnCek) {
+          btnCek.onclick = () => dapatkanStatus(true);
+        }
         const btnBayar = document.getElementById('btnBayarUlang');
         btnBayar.onclick = async function() {
           if (btnBayar.disabled) return;
@@ -155,6 +233,18 @@ function perbaruiUI(data) {
   const normalizedStatus = (order.status === 'Diterima' || order.status === 'Siap' || order.status === 'Selesai')
     ? 'Diterima'
     : 'Diproses';
+
+  // Mulai countdown 1 jam jika pesanan sudah Diterima & Sudah Bayar agar pelanggan tetap bisa melihat status/struk
+  const countdownBox = document.getElementById('orderCountdownBox');
+  if (normalizedStatus === 'Diterima' && order.status_pembayaran === 'Sudah Bayar') {
+    startCompletionCountdown();
+  } else if (countdownBox) {
+    countdownBox.style.display = 'none';
+    if (statusCountdownInterval) {
+      clearInterval(statusCountdownInterval);
+      statusCountdownInterval = null;
+    }
+  }
 
   const statusBadgeEl = document.getElementById('detailStatusBadge');
   const badgeClasses = {

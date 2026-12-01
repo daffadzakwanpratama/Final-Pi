@@ -34,6 +34,11 @@ function initCheckout() {
   document.getElementById('nomorMejaInput').value = noMeja;
 
   if (cart.length === 0) {
+    const activeOrderId = localStorage.getItem('active_order_id');
+    if (activeOrderId) {
+      window.location.href = `status.html?id=${activeOrderId}`;
+      return;
+    }
     showToast('Keranjang kosong. Silakan pilih menu terlebih dahulu.', 'warning');
     setTimeout(() => { window.location.href = 'menu.html'; }, 1200);
     return;
@@ -109,6 +114,8 @@ async function prosesCheckout() {
 
   try {
     const data = await API.post('/api/orders', payload);
+    localStorage.setItem('active_order_id', String(data.order_id));
+    localStorage.removeItem('active_order_expires_at');
     localStorage.removeItem('cart');
 
     // Jika metode pembayaran Nontunai dan Snap Token tersedia dari Midtrans

@@ -51,8 +51,15 @@ Keluar ke: Kembali ke menu.html setelah transaksi selesai atau untuk memesan lag
 
     <!-- Alert Status -->
     <div id="statusAlertBox"
-      style="padding:var(--space-4);border-radius:var(--radius-lg);border:1px solid var(--border);text-align:center;font-weight:500;font-size:0.9rem;margin-bottom:var(--space-5);">
+      style="padding:var(--space-4);border-radius:var(--radius-lg);border:1px solid var(--border);text-align:center;font-weight:500;font-size:0.9rem;margin-bottom:var(--space-4);">
       Menghubungkan ke server...
+    </div>
+
+    <!-- Countdown Masa Akses Status Pesanan (1 Jam setelah Diterima & Lunas) -->
+    <div id="orderCountdownBox"
+      style="display:none;align-items:center;justify-content:center;gap:8px;padding:10px 14px;border-radius:var(--radius-md);background:var(--surface-white);border:1px solid var(--status-ready-border);color:var(--text-secondary);font-size:0.82rem;margin-bottom:var(--space-5);box-shadow:var(--shadow-xs);">
+      <i data-lucide="timer" style="width:16px;height:16px;color:var(--status-ready-text);flex-shrink:0;"></i>
+      <span id="orderCountdownText">Akses pintasan status tersedia selama <strong id="orderCountdownVal" style="color:var(--status-ready-text);">60:00</strong></span>
     </div>
 
     <!-- Status Pembayaran -->
@@ -70,10 +77,14 @@ Keluar ke: Kembali ke menu.html setelah transaksi selesai atau untuk memesan lag
           <span style="color:var(--text-muted);">Status Pembayaran</span>
           <span id="statusPembayaranBadge" class="badge" style="text-transform:none;">—</span>
         </div>
-        <div id="btnBayarUlangContainer" style="display:none; margin-top:var(--space-2);">
+        <div id="btnBayarUlangContainer" style="display:none; margin-top:var(--space-2); flex-direction:column; gap:8px;">
           <button id="btnBayarUlang" class="btn btn-primary btn-full btn-sm" style="display:flex; align-items:center; justify-content:center; gap:6px;">
             <i data-lucide="wallet" style="width:16px; height:16px;"></i>
             Bayar Sekarang (Online)
+          </button>
+          <button id="btnCekPembayaran" class="btn btn-secondary btn-full btn-sm" style="display:flex; align-items:center; justify-content:center; gap:6px;">
+            <i data-lucide="refresh-cw" style="width:15px; height:15px;"></i>
+            Cek Status Pembayaran
           </button>
         </div>
       </div>
