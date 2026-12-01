@@ -18,7 +18,6 @@ lucide.createIcons();
 // 1. Validasi Sesi Admin
 const token = API.getToken();
 if (!token) { 
-  alert('Akses ditolak.'); 
   window.location.href = '/admin/login.html'; 
 }
 
@@ -35,7 +34,7 @@ function handleFileSelect(input) {
   if (!file) return;
 
   if (file.size > 1024 * 1024) {
-    alert('Ukuran foto terlalu besar. Maksimal ukuran file adalah 1 MB.');
+    showToast('Ukuran foto terlalu besar. Maksimal ukuran file adalah 1 MB.', 'warning');
     input.value = '';
     return;
   }
@@ -57,7 +56,7 @@ async function loadCategories() {
     const select = document.getElementById('kategoriMenu');
     select.innerHTML = allCategories.map(c => `<option value="${c.nama}">${c.nama}</option>`).join('');
   } catch (err) {
-    alert('Gagal mengambil daftar kategori: ' + err.message);
+    showToast('Gagal mengambil daftar kategori: ' + err.message, 'error');
   }
 }
 
@@ -69,7 +68,7 @@ async function loadMenus() {
     allMenus = await API.get('/api/menu');
     renderMenuTable();
   } catch (err) {
-    alert('Gagal mengambil daftar menu: ' + err.message);
+    showToast('Gagal mengambil daftar menu: ' + err.message, 'error');
   }
 }
 
@@ -218,7 +217,7 @@ async function submitMenu() {
   const gambar     = base64Gambar;
 
   if (!nama || (!is_hot_ice && !harga) || (is_hot_ice && (!harga_hot || !harga_ice))) { 
-    alert('Mohon isi nama menu dan harga secara lengkap.'); 
+    showToast('Mohon isi nama menu dan harga secara lengkap.', 'warning'); 
     return; 
   }
 
@@ -237,9 +236,10 @@ async function submitMenu() {
       await API.post(endpoint, payload);
     }
     closeMenuModal();
+    showToast(modalMode === 'edit' ? 'Menu berhasil diperbarui.' : 'Menu berhasil ditambahkan.', 'success');
     loadMenus();
   } catch (err) {
-    alert(err.message);
+    showToast(err.message, 'error');
   } finally {
     btn.disabled = false;
     btn.innerHTML = '<i data-lucide="save" style="width:14px;height:14px;"></i> Simpan Menu';
@@ -251,12 +251,20 @@ async function submitMenu() {
  * 11. Menghapus menu dari API backend
  */
 async function hapusMenu(id, nama) {
-  if (!confirm(`Hapus menu "${nama}"? Tindakan ini tidak dapat dibatalkan.`)) return;
+  const confirmed = await showConfirm({
+    title: 'Hapus Menu?',
+    message: `Menu "${nama}" akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`,
+    confirmText: 'Hapus',
+    cancelText: 'Batal',
+    variant: 'danger'
+  });
+  if (!confirmed) return;
   try {
     await API.delete(`/api/menu/${id}`);
+    showToast(`Menu "${nama}" berhasil dihapus.`, 'success');
     loadMenus();
   } catch (err) {
-    alert(err.message);
+    showToast(err.message, 'error');
   }
 }
 

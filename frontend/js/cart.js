@@ -98,20 +98,41 @@ function updateQty(idx, change) {
 /**
  * 4. Menghapus item tertentu dari keranjang
  */
-function removeItem(idx) {
-  if (confirm(`Hapus "${cart[idx].nama}" dari keranjang?`)) {
+async function removeItem(idx) {
+  const item = cart[idx];
+  if (!item) return;
+
+  const confirmed = await showConfirm({
+    title: 'Hapus Item?',
+    message: `"${item.nama}" akan dihapus dari keranjang pesanan Anda.`,
+    confirmText: 'Hapus',
+    cancelText: 'Batal',
+    variant: 'danger'
+  });
+
+  if (confirmed) {
     cart.splice(idx, 1);
     saveAndRender();
+    showToast(`"${item.nama}" dihapus dari keranjang`, 'info');
   }
 }
 
 /**
  * 5. Mengosongkan keranjang
  */
-function clearCart() {
-  if (confirm('Kosongkan seluruh keranjang?')) {
+async function clearCart() {
+  const confirmed = await showConfirm({
+    title: 'Kosongkan Keranjang?',
+    message: 'Seluruh item yang sudah Anda pilih di keranjang akan dihapus.',
+    confirmText: 'Kosongkan',
+    cancelText: 'Batal',
+    variant: 'danger'
+  });
+
+  if (confirmed) {
     cart = [];
     saveAndRender();
+    showToast('Keranjang berhasil dikosongkan', 'info');
   }
 }
 

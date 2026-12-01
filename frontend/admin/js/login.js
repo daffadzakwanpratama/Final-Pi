@@ -40,7 +40,7 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   const password = document.getElementById('password').value.trim();
 
   if (!username || !password) {
-    alert('Username dan password wajib diisi.');
+    showToast('Username dan password wajib diisi.', 'warning');
     return;
   }
 
@@ -59,7 +59,7 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
     // Redirect ke dashboard admin
     window.location.href = '/admin/dashboard.html';
   } catch (err) {
-    alert(err.message || 'Login gagal. Periksa username dan password Anda.');
+    showToast(err.message || 'Login gagal. Periksa username dan password Anda.', 'error');
     btn.disabled = false;
     btn.innerHTML = 'Masuk';
     lucide.createIcons();

@@ -347,7 +347,7 @@ function addToCart(id, checkVarian = false) {
   closeModal();
 
   const vSuffix = selectedVarian ? ` (${selectedVarian})` : '';
-  alert(`✓ "${m.nama}${vSuffix}" telah dimasukkan ke keranjang!`);
+  showToast(`"${m.nama}${vSuffix}" dimasukkan ke keranjang`, 'success');
 }
 
 /**

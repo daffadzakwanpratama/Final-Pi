@@ -17,7 +17,6 @@ lucide.createIcons();
 // 1. Validasi Sesi Admin
 const token = API.getToken();
 if (!token) { 
-  alert('Akses ditolak.'); 
   window.location.href = '/admin/login.html'; 
 }
 
@@ -32,7 +31,7 @@ async function loadCategories() {
     allCategories = await API.get('/api/categories');
     renderCatTable();
   } catch (err) {
-    alert('Gagal mengambil daftar kategori: ' + err.message);
+    showToast('Gagal mengambil daftar kategori: ' + err.message, 'error');
   }
 }
 
@@ -107,7 +106,7 @@ async function submitCat() {
   const id   = document.getElementById('catIdField').value;
   const nama = document.getElementById('namaKategori').value.trim();
 
-  if (!nama) { alert('Nama kategori wajib diisi.'); return; }
+  if (!nama) { showToast('Nama kategori wajib diisi.', 'warning'); return; }
 
   const endpoint = modalMode === 'edit' ? `/api/categories/${id}` : '/api/categories';
   const btn = document.getElementById('btnSimpanCat');
@@ -122,9 +121,10 @@ async function submitCat() {
       await API.post(endpoint, { nama });
     }
     closeCatModal();
+    showToast(modalMode === 'edit' ? 'Kategori berhasil diperbarui.' : 'Kategori berhasil ditambahkan.', 'success');
     loadCategories();
   } catch (err) {
-    alert(err.message);
+    showToast(err.message, 'error');
   } finally {
     btn.disabled = false;
     btn.innerHTML = '<i data-lucide="save" style="width:14px;height:14px;"></i> Simpan Kategori';
@@ -136,12 +136,20 @@ async function submitCat() {
  * 8. Menghapus kategori
  */
 async function hapusCat(id, nama) {
-  if (!confirm(`Hapus kategori "${nama}"? Menu yang terikat dengan kategori ini tidak akan otomatis terhapus.`)) return;
+  const confirmed = await showConfirm({
+    title: 'Hapus Kategori?',
+    message: `Kategori "${nama}" akan dihapus. Menu yang terikat dengan kategori ini tidak akan otomatis terhapus.`,
+    confirmText: 'Hapus',
+    cancelText: 'Batal',
+    variant: 'danger'
+  });
+  if (!confirmed) return;
   try {
     await API.delete(`/api/categories/${id}`);
+    showToast(`Kategori "${nama}" berhasil dihapus.`, 'success');
     loadCategories();
   } catch (err) {
-    alert(err.message);
+    showToast(err.message, 'error');
   }
 }
 

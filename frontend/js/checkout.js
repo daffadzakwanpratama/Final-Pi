@@ -26,16 +26,16 @@ function initCheckout() {
   const noMeja = localStorage.getItem('nomor_meja') || '';
 
   if (!noMeja) {
-    alert('Nomor meja tidak terdeteksi. Silakan pilih meja terlebih dahulu.');
-    window.location.href = 'index.html';
+    showToast('Nomor meja tidak terdeteksi. Silakan pilih meja terlebih dahulu.', 'warning');
+    setTimeout(() => { window.location.href = 'index.html'; }, 1200);
     return;
   }
 
   document.getElementById('nomorMejaInput').value = noMeja;
 
   if (cart.length === 0) {
-    alert('Keranjang kosong. Silakan pilih menu terlebih dahulu.');
-    window.location.href = 'menu.html';
+    showToast('Keranjang kosong. Silakan pilih menu terlebih dahulu.', 'warning');
+    setTimeout(() => { window.location.href = 'menu.html'; }, 1200);
     return;
   }
   renderSummary();
@@ -92,8 +92,8 @@ async function prosesCheckout() {
   const meja = document.getElementById('nomorMejaInput').value.trim();
   const nama = document.getElementById('namaPemesanInput').value.trim();
   
-  if (!nama) { alert('Silakan masukkan nama pemesan.'); return; }
-  if (!meja) { alert('Nomor meja harus diisi.'); return; }
+  if (!nama) { showToast('Silakan masukkan nama pemesan.', 'warning'); return; }
+  if (!meja) { showToast('Nomor meja harus diisi.', 'warning'); return; }
 
   const payload = {
     nomor_meja: meja,
@@ -123,20 +123,24 @@ async function prosesCheckout() {
             .finally(() => { window.location.href = `status.html?id=${data.order_id}`; });
         },
         onError: function(result) {
-          alert('Pembayaran online gagal. Silakan bayar secara tunai ke kasir.');
-          window.location.href = `status.html?id=${data.order_id}`;
+          showToast('Pembayaran online gagal. Silakan bayar secara tunai ke kasir.', 'error');
+          setTimeout(() => { window.location.href = `status.html?id=${data.order_id}`; }, 1500);
         },
         onClose: function() {
-          alert('Anda menutup popup pembayaran. Anda tetap dapat menyelesaikan pembayaran di halaman status pesanan.');
-          window.location.href = `status.html?id=${data.order_id}`;
+          showToast('Popup pembayaran ditutup. Anda dapat melanjutkannya di halaman status pesanan.', 'info');
+          setTimeout(() => { window.location.href = `status.html?id=${data.order_id}`; }, 1500);
         }
       });
     } else {
-      if (data.fallback_to_cash) { alert(data.pesan); }
-      window.location.href = `status.html?id=${data.order_id}`;
+      if (data.fallback_to_cash) {
+        showToast(data.pesan, 'info');
+        setTimeout(() => { window.location.href = `status.html?id=${data.order_id}`; }, 1500);
+      } else {
+        window.location.href = `status.html?id=${data.order_id}`;
+      }
     }
   } catch (err) {
-    alert(err.message);
+    showToast(err.message, 'error');
     btn.disabled = false;
     btn.innerHTML = '<i data-lucide="send" style="width:18px;height:18px;"></i> Pesan Sekarang';
     lucide.createIcons();
