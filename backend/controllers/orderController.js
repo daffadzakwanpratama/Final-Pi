@@ -159,11 +159,46 @@ async function getOrderStatus(req, res) {
   const { id } = req.params;
 
   const orderRes = await db.query(
-    'SELECT id, nomor_meja, nama_pelanggan, tanggal, status, metode_pembayaran, status_pembayaran, midtrans_token FROM orders WHERE id = $1', 
+    'SELECT id, nomor_meja, nama_pelanggan, tanggal, status, metode_pembayaran, status_pembayaran, midtrans_token, midtrans_order_id FROM orders WHERE id = $1', 
     [id]
   );
   if (orderRes.rows.length === 0) {
     return res.status(404).json({ pesan: 'Pesanan tidak ditemukan.' });
+  }
+
+  const order = orderRes.rows[0];
+
+  // Sinkronisasi otomatis status pembayaran dari Midtrans API jika belum lunas
+  // (Penting agar pembayaran di Simulator / Sandbox tetap terdeteksi meski berjalan di localhost)
+  if (
+    order.metode_pembayaran === 'nontunai' &&
+    order.status_pembayaran !== 'Sudah Bayar' &&
+    order.midtrans_order_id
+  ) {
+    try {
+      const txStatus = await snapClient.transaction.status(order.midtrans_order_id);
+      const st = txStatus.transaction_status;
+      const fraud = txStatus.fraud_status;
+
+      let syncedStatus = order.status_pembayaran;
+      if (st === 'settlement' || (st === 'capture' && fraud !== 'challenge')) {
+        syncedStatus = 'Sudah Bayar';
+      } else if (['cancel', 'deny', 'expire'].includes(st)) {
+        syncedStatus = 'Gagal';
+      } else if (st === 'pending') {
+        syncedStatus = 'Belum Bayar';
+      }
+
+      if (syncedStatus !== order.status_pembayaran) {
+        await db.query(
+          "UPDATE orders SET status_pembayaran = $1 WHERE id = $2 AND status_pembayaran != 'Sudah Bayar'",
+          [syncedStatus, order.id]
+        );
+        order.status_pembayaran = syncedStatus;
+      }
+    } catch (syncErr) {
+      // Abaikan jika transaksi belum dibuat di Midtrans (404) atau gangguan jaringan sementara
+    }
   }
   
   const itemsRes = await db.query(`
@@ -174,7 +209,7 @@ async function getOrderStatus(req, res) {
   `, [id]);
 
   res.json({
-    order: orderRes.rows[0],
+    order,
     items: itemsRes.rows
   });
 }
