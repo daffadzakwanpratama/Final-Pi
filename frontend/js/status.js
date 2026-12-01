@@ -65,25 +65,70 @@ function perbaruiUI(data) {
     if (order.status_pembayaran === 'Sudah Bayar') {
       pBadge.classList.add('badge-selesai');
       document.getElementById('btnBayarUlangContainer').style.display = 'none';
-    } else if (order.status_pembayaran === 'Belum Bayar') {
-      pBadge.classList.add('badge-menunggu');
-      
-      // Jika pembayaran online nontunai belum dibayar, tampilkan tombol bayar ulang via Midtrans
-      if (order.metode_pembayaran === 'nontunai' && order.midtrans_token) {
+    } else if (order.status_pembayaran === 'Belum Bayar' || order.status_pembayaran === 'Gagal') {
+      if (order.status_pembayaran === 'Belum Bayar') {
+        pBadge.classList.add('badge-menunggu');
+      } else {
+        pBadge.style.background = '#fde8e8';
+        pBadge.style.color = '#9b1c1c';
+        pBadge.style.borderColor = '#f8b4b4';
+      }
+
+      // Jika pembayaran online nontunai belum lunas atau gagal, izinkan bayar ulang secara aman via /retry-payment
+      if (order.metode_pembayaran === 'nontunai') {
         document.getElementById('btnBayarUlangContainer').style.display = 'block';
-        document.getElementById('btnBayarUlang').onclick = function() {
-          snap.pay(order.midtrans_token, {
-            onSuccess: function() {
-              API.post(`/api/orders/${order.id}/update-payment-client`, { status_pembayaran: 'Sudah Bayar' })
-                .finally(() => dapatkanStatus());
-            },
-            onPending: function() {
-              API.post(`/api/orders/${order.id}/update-payment-client`, { status_pembayaran: 'Belum Bayar' })
-                .finally(() => dapatkanStatus());
-            },
-            onError: function() { dapatkanStatus(); },
-            onClose: function() { dapatkanStatus(); }
-          });
+        const btnBayar = document.getElementById('btnBayarUlang');
+        btnBayar.onclick = async function() {
+          if (btnBayar.disabled) return;
+          btnBayar.disabled = true;
+          btnBayar.innerHTML = '<i data-lucide="loader-circle" style="width:16px; height:16px;"></i> Memeriksa status pembayaran...';
+          lucide.createIcons();
+
+          const resetBtn = () => {
+            btnBayar.disabled = false;
+            btnBayar.innerHTML = '<i data-lucide="wallet" style="width:16px; height:16px;"></i> Bayar Sekarang (Online)';
+            lucide.createIcons();
+          };
+
+          try {
+            const res = await API.post(`/api/orders/${order.id}/retry-payment`);
+
+            // Jika ternyata pembayaran sebelumnya sudah masuk di Midtrans -> cegah double payment
+            if (res.already_paid) {
+              showToast(res.pesan || 'Pembayaran Anda sudah tercatat lunas!', 'success');
+              dapatkanStatus();
+              return;
+            }
+
+            snap.pay(res.snap_token, {
+              onSuccess: function() {
+                API.post(`/api/orders/${order.id}/update-payment-client`, { status_pembayaran: 'Sudah Bayar' })
+                  .finally(() => {
+                    showToast('Pembayaran berhasil!', 'success');
+                    dapatkanStatus();
+                  });
+              },
+              onPending: function() {
+                API.post(`/api/orders/${order.id}/update-payment-client`, { status_pembayaran: 'Belum Bayar' })
+                  .finally(() => {
+                    resetBtn();
+                    dapatkanStatus();
+                  });
+              },
+              onError: function() {
+                showToast('Pembayaran gagal. Silakan coba lagi atau bayar di kasir.', 'error');
+                resetBtn();
+                dapatkanStatus();
+              },
+              onClose: function() {
+                resetBtn();
+                dapatkanStatus();
+              }
+            });
+          } catch (err) {
+            showToast(err.message || 'Gagal memulai pembayaran. Silakan coba lagi.', 'error');
+            resetBtn();
+          }
         };
       } else {
         document.getElementById('btnBayarUlangContainer').style.display = 'none';
@@ -98,38 +143,73 @@ function perbaruiUI(data) {
     document.getElementById('pembayaranCard').style.display = 'none';
   }
 
-  // Memperbarui Rincian Items
+  // Memperbarui Ringkasan Info & Rincian Items
+  const tanggalObj = new Date(order.tanggal);
+  const tglStr = tanggalObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  const totalQty = items.reduce((sum, item) => sum + Number(item.qty || 0), 0);
+
+  document.getElementById('detailPemesan').textContent = order.nama_pelanggan || 'Pelanggan';
+  document.getElementById('detailWaktu').textContent = `${tglStr}, ${waktu} WIB`;
+  document.getElementById('detailJumlahItem').textContent = `${totalQty} item`;
+
+  const normalizedStatus = (order.status === 'Diterima' || order.status === 'Siap' || order.status === 'Selesai')
+    ? 'Diterima'
+    : 'Diproses';
+
+  const statusBadgeEl = document.getElementById('detailStatusBadge');
+  const badgeClasses = {
+    'Diproses': 'badge-diproses',
+    'Diterima': 'badge-diterima'
+  };
+  statusBadgeEl.className = `badge ${badgeClasses[normalizedStatus]}`;
+  statusBadgeEl.textContent = normalizedStatus;
+
   let total = 0;
   document.getElementById('orderItemsList').innerHTML = items.map(item => {
-    total += item.subtotal;
-    const vText = item.varian ? ` (${item.varian})` : '';
-    return `<div class="order-item-row">
-      <span>${item.nama || 'Menu'}${vText} <strong style="color:var(--coffee-600)">×${item.qty}</strong></span>
-      <span style="font-weight:600;">${formatRupiah(item.subtotal)}</span>
+    const subtotal = Number(item.subtotal || 0);
+    const qty = Number(item.qty || 1);
+    const hargaSatuan = qty > 0 ? Math.round(subtotal / qty) : Number(item.harga || 0);
+    total += subtotal;
+
+    const varianBadge = item.varian
+      ? `<span style="font-size:0.68rem;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--coffee-100);color:var(--coffee-700);margin-left:6px;">${item.varian}</span>`
+      : '';
+
+    return `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:var(--space-2);border-bottom:1px solid var(--coffee-50);">
+      <div style="min-width:0;">
+        <div style="font-weight:600;color:var(--text-primary);font-size:0.9rem;line-height:1.35;">
+          ${item.nama || 'Menu'}${varianBadge}
+        </div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+          ${formatRupiah(hargaSatuan)} × ${qty}
+        </div>
+      </div>
+      <div style="font-weight:600;color:var(--text-primary);font-size:0.9rem;white-space:nowrap;">
+        ${formatRupiah(subtotal)}
+      </div>
     </div>`;
   }).join('');
   document.getElementById('totalHargaText').textContent = formatRupiah(total);
 
-  // Memperbarui Progress Tracker
-  const urutanStatus = ['Menunggu', 'Diproses', 'Siap', 'Selesai'];
-  const idxAktif = urutanStatus.indexOf(order.status);
-
-  urutanStatus.forEach((s, idx) => {
-    const el = document.getElementById(`step-${s}`);
-    el.classList.remove('active', 'done');
-    if (idx < idxAktif) el.classList.add('done');
-    if (idx === idxAktif) el.classList.add('active');
-  });
-
   // Memperbarui Kotak Alert Notifikasi
   const alertBox = document.getElementById('statusAlertBox');
   const configs = {
-    'Menunggu': { bg: 'var(--status-waiting-bg)', color: 'var(--status-waiting-text)', border: 'var(--status-waiting-border)', icon: 'clock', msg: 'Pesanan Anda diterima. Sedang menunggu konfirmasi.' },
-    'Diproses': { bg: 'var(--status-process-bg)', color: 'var(--status-process-text)', border: 'var(--status-process-border)', icon: 'coffee', msg: 'Pesanan Anda sedang diracik oleh barista.' },
-    'Siap': { bg: 'var(--status-ready-bg)', color: 'var(--status-ready-text)', border: 'var(--status-ready-border)', icon: 'bell', msg: 'Pesanan SIAP! Silakan ambil di kasir.' },
-    'Selesai': { bg: 'var(--status-done-bg)', color: 'var(--status-done-text)', border: 'var(--status-done-border)', icon: 'circle-check', msg: 'Selesai! Terima kasih sudah berkunjung.' },
+    'Diproses': {
+      bg: 'var(--status-process-bg)',
+      color: 'var(--status-process-text)',
+      border: 'var(--status-process-border)',
+      icon: 'coffee',
+      msg: 'Pesanan Anda sedang diproses oleh dapur/barista. Mohon ditunggu ya.'
+    },
+    'Diterima': {
+      bg: 'var(--status-ready-bg)',
+      color: 'var(--status-ready-text)',
+      border: 'var(--status-ready-border)',
+      icon: 'circle-check',
+      msg: 'Pesanan Anda sudah siap! Sedang diantarkan ke meja atau dapat diambil langsung di kasir.'
+    }
   };
-  const cfg = configs[order.status] || configs['Menunggu'];
+  const cfg = configs[normalizedStatus];
   alertBox.style.background = cfg.bg;
   alertBox.style.color = cfg.color;
   alertBox.style.borderColor = cfg.border;

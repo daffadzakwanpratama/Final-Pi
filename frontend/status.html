@@ -29,8 +29,7 @@ Keluar ke: Kembali ke menu.html setelah transaksi selesai atau untuk memesan lag
   <!-- Navbar -->
   <header class="navbar">
     <div class="navbar-inner">
-      <a href="menu.html" class="navbar-brand" style="display:flex;align-items:center;gap:8px;">
-        <img src="images/Logo-Terbaru.svg" alt="Logo" style="width:28px;height:28px;object-fit:cover;border-radius:50%;display:block;background:#000000;border:1px solid rgba(255,255,255,0.1);">
+      <a href="menu.html" class="navbar-brand">
         Status Pesanan
       </a>
       <a href="menu.html" class="btn btn-secondary btn-sm" style="width:auto;">
@@ -80,64 +79,47 @@ Keluar ke: Kembali ke menu.html setelah transaksi selesai atau untuk memesan lag
       </div>
     </div>
 
-    <!-- Status Tracker (Vertikal) -->
-    <div class="card mb-4">
-      <div class="card-header" style="display:flex;align-items:center;gap:8px;">
-        <i data-lucide="activity" style="width:16px;height:16px;color:var(--coffee-500);"></i>
-        Progres Pesanan
-      </div>
-      <div class="card-body">
-        <div class="status-steps">
-          <div class="status-step" id="step-Menunggu">
-            <div class="status-dot"><i data-lucide="clock" style="width:18px;height:18px;"></i></div>
-            <div class="status-step-info">
-              <div class="status-step-label">Menunggu</div>
-              <div class="status-step-desc">Pesanan diterima, menunggu diproses</div>
-            </div>
-          </div>
-          <div class="status-step" id="step-Diproses">
-            <div class="status-dot"><i data-lucide="coffee" style="width:18px;height:18px;"></i></div>
-            <div class="status-step-info">
-              <div class="status-step-label">Diproses</div>
-              <div class="status-step-desc">Pesanan sedang diracik oleh barista</div>
-            </div>
-          </div>
-          <div class="status-step" id="step-Siap">
-            <div class="status-dot"><i data-lucide="bell" style="width:18px;height:18px;"></i></div>
-            <div class="status-step-info">
-              <div class="status-step-label">Siap Diambil</div>
-              <div class="status-step-desc">Silakan ambil di kasir/bar meja</div>
-            </div>
-          </div>
-          <div class="status-step" id="step-Selesai">
-            <div class="status-dot"><i data-lucide="circle-check" style="width:18px;height:18px;"></i></div>
-            <div class="status-step-info">
-              <div class="status-step-label">Selesai</div>
-              <div class="status-step-desc">Transaksi selesai, selamat menikmati!</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- Rincian Pesanan -->
     <div class="card mb-4">
       <div class="card-header" style="display:flex;align-items:center;gap:8px;">
         <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
           <div style="display:flex;align-items:center;gap:8px;">
-            <i data-lucide="shopping-bag" style="width:16px;height:16px;color:var(--coffee-500);"></i>
+            <i data-lucide="receipt-text" style="width:16px;height:16px;color:var(--coffee-500);"></i>
             Rincian Pesanan
           </div>
           <span class="badge badge-selesai" id="mejaBadge">Meja —</span>
         </div>
       </div>
-      <div class="card-body">
-        <div id="orderItemsList">
+      <div class="card-body" style="padding: var(--space-4);">
+        <!-- Ringkasan Info Pesanan -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3);padding:var(--space-3);background:var(--surface-cream);border:1px solid var(--border);border-radius:var(--radius-md);margin-bottom:var(--space-4);font-size:0.82rem;">
+          <div>
+            <div style="color:var(--text-muted);font-size:0.72rem;margin-bottom:2px;">Pemesan</div>
+            <div id="detailPemesan" style="font-weight:600;color:var(--text-primary);">—</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="color:var(--text-muted);font-size:0.72rem;margin-bottom:2px;">Status Pesanan</div>
+            <span id="detailStatusBadge" class="badge" style="text-transform:none;">—</span>
+          </div>
+          <div>
+            <div style="color:var(--text-muted);font-size:0.72rem;margin-bottom:2px;">Waktu Pesan</div>
+            <div id="detailWaktu" style="font-weight:500;color:var(--text-secondary);">—</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="color:var(--text-muted);font-size:0.72rem;margin-bottom:2px;">Jumlah Item</div>
+            <div id="detailJumlahItem" style="font-weight:600;color:var(--text-primary);">0 item</div>
+          </div>
+        </div>
+
+        <!-- Daftar Menu yang Dipesan -->
+        <div id="orderItemsList" style="display:flex;flex-direction:column;gap:var(--space-3);">
           <!-- Item pesanan -->
         </div>
-        <div style="border-top:1.5px solid var(--border);padding-top:var(--space-3);margin-top:var(--space-3);display:flex;justify-content:space-between;font-weight:700;color:var(--text-primary);">
+
+        <!-- Total Pembayaran -->
+        <div style="border-top:1.5px dashed var(--border-strong);padding-top:var(--space-3);margin-top:var(--space-4);display:flex;justify-content:space-between;align-items:center;font-weight:700;color:var(--text-primary);">
           <span>Total Pembayaran</span>
-          <span id="totalHargaText" style="color:var(--coffee-900);">Rp 0</span>
+          <span id="totalHargaText" style="font-size:1.1rem;color:var(--coffee-900);">Rp 0</span>
         </div>
       </div>
     </div>
