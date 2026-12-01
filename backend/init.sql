@@ -49,10 +49,11 @@ CREATE TABLE IF NOT EXISTS orders (
     nomor_meja VARCHAR(10) NOT NULL,
     nama_pelanggan VARCHAR(100) DEFAULT 'Pelanggan',
     tanggal TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    status VARCHAR(20) DEFAULT 'Menunggu', -- 'Menunggu', 'Diproses', 'Siap', 'Selesai'
+    status VARCHAR(20) DEFAULT 'Diproses', -- 'Diproses', 'Diterima'
     metode_pembayaran VARCHAR(20) DEFAULT 'tunai', -- 'tunai' atau 'nontunai'
     status_pembayaran VARCHAR(20) DEFAULT 'Belum Bayar', -- 'Belum Bayar' atau 'Sudah Bayar'
-    midtrans_token VARCHAR(100)
+    midtrans_token VARCHAR(100),
+    midtrans_order_id VARCHAR(100)
 );
 
 -- 5. Tabel Order Items (Detail item pesanan)

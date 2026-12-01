@@ -61,7 +61,11 @@ async function inisialisasiDatabase() {
     await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS metode_pembayaran VARCHAR(20) DEFAULT 'tunai'");
     await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS status_pembayaran VARCHAR(20) DEFAULT 'Belum Bayar'");
     await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS midtrans_token VARCHAR(100)");
+    await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS midtrans_order_id VARCHAR(100)");
     await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS nama_pelanggan VARCHAR(100) DEFAULT 'Pelanggan'");
+    await pool.query("ALTER TABLE orders ALTER COLUMN status SET DEFAULT 'Diproses'");
+    await pool.query("UPDATE orders SET status = 'Diproses' WHERE status = 'Menunggu'");
+    await pool.query("UPDATE orders SET status = 'Diterima' WHERE status IN ('Siap', 'Selesai')");
 
     // 3. Membuat tabel kategori jika belum ada
     await pool.query(`

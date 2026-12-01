@@ -17,6 +17,7 @@
  * ==============================================================================
  */
 
+const crypto = require('crypto');
 const db = require('../db');
 const config = require('../config');
 const midtransClient = require('midtrans-client');
@@ -43,7 +44,7 @@ async function createOrder(req, res) {
 
     const insertOrderQuery = `
       INSERT INTO orders (nomor_meja, status, metode_pembayaran, status_pembayaran, nama_pelanggan) 
-      VALUES ($1, 'Menunggu', $2, 'Belum Bayar', $3) 
+      VALUES ($1, 'Diproses', $2, 'Belum Bayar', $3) 
       RETURNING *
     `;
     const orderRes = await client.query(insertOrderQuery, [
@@ -103,9 +104,10 @@ async function createOrder(req, res) {
 
     if (paymentMethod === 'nontunai') {
       try {
+        const midtransOrderId = `ORDER-${orderId}-${Date.now()}`;
         const midtransParams = {
           transaction_details: {
-            order_id: `ORDER-${orderId}-${Date.now()}`,
+            order_id: midtransOrderId,
             gross_amount: Number(totalHarga)
           },
           item_details: itemDetails,
@@ -118,7 +120,10 @@ async function createOrder(req, res) {
         const snapToken = transaction.token;
         const redirectUrl = transaction.redirect_url;
 
-        await db.query('UPDATE orders SET midtrans_token = $1 WHERE id = $2', [snapToken, orderId]);
+        await db.query(
+          'UPDATE orders SET midtrans_token = $1, midtrans_order_id = $2 WHERE id = $3',
+          [snapToken, midtransOrderId, orderId]
+        );
 
         return res.status(201).json({
           pesan: 'Pesanan berhasil dibuat. Silakan selesaikan pembayaran.',
@@ -178,8 +183,8 @@ async function getOrderStatus(req, res) {
 async function getDashboardSummary(req, res) {
   const menuCount = await db.query('SELECT COUNT(*) FROM menu');
   const ordersToday = await db.query("SELECT COUNT(*) FROM orders WHERE DATE(tanggal) = CURRENT_DATE");
-  const ordersWaiting = await db.query("SELECT COUNT(*) FROM orders WHERE status = 'Menunggu'");
   const ordersProcessing = await db.query("SELECT COUNT(*) FROM orders WHERE status = 'Diproses'");
+  const ordersReceived = await db.query("SELECT COUNT(*) FROM orders WHERE status = 'Diterima'");
   
   const recentOrders = await db.query(`
     SELECT id, nomor_meja, nama_pelanggan, tanggal, status 
@@ -191,8 +196,8 @@ async function getDashboardSummary(req, res) {
   res.json({
     jumlah_menu: parseInt(menuCount.rows[0].count, 10),
     pesanan_hari_ini: parseInt(ordersToday.rows[0].count, 10),
-    pesanan_menunggu: parseInt(ordersWaiting.rows[0].count, 10),
     pesanan_diproses: parseInt(ordersProcessing.rows[0].count, 10),
+    pesanan_diterima: parseInt(ordersReceived.rows[0].count, 10),
     pesanan_terbaru: recentOrders.rows
   });
 }
@@ -220,7 +225,7 @@ async function updateOrderStatus(req, res) {
   const { id } = req.params;
   const { status } = req.body;
 
-  const statusValid = ['Menunggu', 'Diproses', 'Siap', 'Selesai'];
+  const statusValid = ['Diproses', 'Diterima'];
   if (!status || !statusValid.includes(status)) {
     return res.status(400).json({ pesan: 'Status tidak valid.' });
   }
@@ -242,17 +247,34 @@ async function updateOrderStatus(req, res) {
 // POST /api/orders/notification
 async function handleMidtransNotification(req, res) {
   const statusResponse = req.body;
-  
-  const transactionStatus = statusResponse.transaction_status;
-  const fraudStatus = statusResponse.fraud_status;
-  
-  const parts = (statusResponse.order_id || '').split('-');
+  const {
+    order_id: midtransOrderId,
+    status_code: statusCode,
+    gross_amount: grossAmount,
+    signature_key: signatureKey,
+    transaction_status: transactionStatus,
+    fraud_status: fraudStatus
+  } = statusResponse;
+
+  // 1. Validasi Signature Key resmi dari Midtrans (SHA-512)
+  if (signatureKey && config.midtrans.serverKey) {
+    const expectedSignature = crypto
+      .createHash('sha512')
+      .update(`${midtransOrderId}${statusCode}${grossAmount}${config.midtrans.serverKey}`)
+      .digest('hex');
+
+    if (signatureKey !== expectedSignature) {
+      return res.status(403).json({ pesan: 'Signature Midtrans tidak valid.' });
+    }
+  }
+
+  const parts = (midtransOrderId || '').split('-');
   const dbOrderId = parseInt(parts[1], 10);
-  
+
   if (isNaN(dbOrderId)) {
     return res.status(400).json({ pesan: 'Order ID tidak valid.' });
   }
-  
+
   let paymentStatus = 'Belum Bayar';
   if (transactionStatus === 'capture') {
     paymentStatus = (fraudStatus === 'challenge') ? 'Belum Bayar' : 'Sudah Bayar';
@@ -261,9 +283,134 @@ async function handleMidtransNotification(req, res) {
   } else if (['cancel', 'deny', 'expire'].includes(transactionStatus)) {
     paymentStatus = 'Gagal';
   }
-  
-  await db.query('UPDATE orders SET status_pembayaran = $1 WHERE id = $2', [paymentStatus, dbOrderId]);
+
+  // 2. Anti-overwrite: pesanan yang sudah 'Sudah Bayar' tidak boleh ditimpa lagi
+  await db.query(
+    "UPDATE orders SET status_pembayaran = $1 WHERE id = $2 AND status_pembayaran != 'Sudah Bayar'",
+    [paymentStatus, dbOrderId]
+  );
   res.status(200).send('OK');
+}
+
+// POST /api/orders/:id/retry-payment (Cegah Double Payment sebelum bayar ulang)
+async function retryPayment(req, res) {
+  const { id } = req.params;
+
+  const orderRes = await db.query(
+    'SELECT id, nomor_meja, nama_pelanggan, metode_pembayaran, status_pembayaran, midtrans_token, midtrans_order_id FROM orders WHERE id = $1',
+    [id]
+  );
+  if (orderRes.rows.length === 0) {
+    return res.status(404).json({ pesan: 'Pesanan tidak ditemukan.' });
+  }
+
+  const order = orderRes.rows[0];
+
+  // 1. Jika sudah lunas di database, langsung tolak bayar ulang
+  if (order.status_pembayaran === 'Sudah Bayar') {
+    return res.json({
+      already_paid: true,
+      pesan: 'Pesanan ini sudah lunas. Tidak perlu melakukan pembayaran ulang.'
+    });
+  }
+
+  if (order.metode_pembayaran !== 'nontunai') {
+    return res.status(400).json({ pesan: 'Pesanan ini menggunakan metode pembayaran tunai.' });
+  }
+
+  // 2. Verifikasi status asli transaksi sebelumnya ke Server Midtrans
+  if (order.midtrans_order_id) {
+    try {
+      const txStatus = await snapClient.transaction.status(order.midtrans_order_id);
+      const st = txStatus.transaction_status;
+      const fraud = txStatus.fraud_status;
+
+      // Sudah lunas di Midtrans -> sinkronkan DB & blokir pembayaran ganda
+      if (st === 'settlement' || (st === 'capture' && fraud !== 'challenge')) {
+        await db.query("UPDATE orders SET status_pembayaran = 'Sudah Bayar' WHERE id = $1", [id]);
+        return res.json({
+          already_paid: true,
+          pesan: 'Pembayaran sebelumnya sudah berhasil tercatat di Midtrans!'
+        });
+      }
+
+      // Masih pending di Midtrans -> pakai ulang token lama (tidak membuat tagihan baru)
+      if (st === 'pending' && order.midtrans_token) {
+        return res.json({
+          already_paid: false,
+          reused_token: true,
+          snap_token: order.midtrans_token,
+          pesan: 'Melanjutkan pembayaran yang tertunda.'
+        });
+      }
+
+      // Jika status expire / cancel / deny -> lanjut ke langkah 3 untuk buat token baru
+    } catch (midtransStatusErr) {
+      // Jika status 404 (user menutup popup sebelum memilih metode bayar) & token lama masih ada, pakai ulang token lama
+      const httpCode = midtransStatusErr?.httpStatusCode || midtransStatusErr?.ApiResponse?.status_code;
+      if (String(httpCode) === '404' && order.midtrans_token && order.status_pembayaran === 'Belum Bayar') {
+        return res.json({
+          already_paid: false,
+          reused_token: true,
+          snap_token: order.midtrans_token,
+          pesan: 'Melanjutkan pembayaran sebelumnya.'
+        });
+      }
+    }
+  } else if (order.midtrans_token && order.status_pembayaran === 'Belum Bayar') {
+    // Fallback untuk order lama sebelum kolom midtrans_order_id ditambahkan
+    return res.json({
+      already_paid: false,
+      reused_token: true,
+      snap_token: order.midtrans_token
+    });
+  }
+
+  // 3. Transaksi lama benar-benar gagal/expired -> buat Midtrans Order ID & Snap Token baru
+  const itemsRes = await db.query(`
+    SELECT oi.*, m.nama
+    FROM order_items oi
+    LEFT JOIN menu m ON oi.menu_id = m.id
+    WHERE oi.order_id = $1
+  `, [id]);
+
+  let totalHarga = 0;
+  const itemDetails = itemsRes.rows.map(item => {
+    const qty = Number(item.qty || 1);
+    const subtotal = Number(item.subtotal || 0);
+    const unitPrice = qty > 0 ? Math.round(subtotal / qty) : subtotal;
+    totalHarga += subtotal;
+    return {
+      id: `MENU-${item.menu_id}`,
+      price: unitPrice,
+      quantity: qty,
+      name: String((item.nama || 'Menu') + (item.varian ? ` (${item.varian})` : '')).substring(0, 50)
+    };
+  });
+
+  const newMidtransOrderId = `ORDER-${order.id}-${Date.now()}`;
+  const transaction = await snapClient.createTransaction({
+    transaction_details: {
+      order_id: newMidtransOrderId,
+      gross_amount: Number(totalHarga)
+    },
+    item_details: itemDetails,
+    customer_details: {
+      first_name: order.nama_pelanggan || `Pelanggan Meja ${order.nomor_meja}`
+    }
+  });
+
+  await db.query(
+    "UPDATE orders SET midtrans_token = $1, midtrans_order_id = $2, status_pembayaran = 'Belum Bayar' WHERE id = $3 AND status_pembayaran != 'Sudah Bayar'",
+    [transaction.token, newMidtransOrderId, order.id]
+  );
+
+  return res.json({
+    already_paid: false,
+    reused_token: false,
+    snap_token: transaction.token,
+    pesan: 'Token pembayaran baru berhasil dibuat.'
+  });
 }
 
 // POST /api/orders/:id/mark-paid
@@ -287,12 +434,21 @@ async function updatePaymentFromClient(req, res) {
   const { status_pembayaran } = req.body;
   const paymentStatus = status_pembayaran || 'Sudah Bayar';
 
+  // Anti-overwrite: jangan timpa pesanan yang sudah berstatus 'Sudah Bayar'
   const updateRes = await db.query(
-    "UPDATE orders SET status_pembayaran = $1 WHERE id = $2 RETURNING id",
+    "UPDATE orders SET status_pembayaran = $1 WHERE id = $2 AND status_pembayaran != 'Sudah Bayar' RETURNING id",
     [paymentStatus, id]
   );
+
   if (updateRes.rows.length === 0) {
-    return res.status(404).json({ pesan: 'Pesanan tidak ditemukan.' });
+    const check = await db.query('SELECT status_pembayaran FROM orders WHERE id = $1', [id]);
+    if (check.rows.length === 0) {
+      return res.status(404).json({ pesan: 'Pesanan tidak ditemukan.' });
+    }
+    return res.json({
+      pesan: 'Pesanan sudah berstatus lunas.',
+      status_pembayaran: check.rows[0].status_pembayaran
+    });
   }
   
   res.json({ pesan: 'Status pembayaran berhasil diperbarui dari client.', status_pembayaran: paymentStatus });
@@ -311,6 +467,7 @@ module.exports = {
   getAllOrders,
   updateOrderStatus,
   handleMidtransNotification,
+  retryPayment,
   markOrderAsPaid,
   updatePaymentFromClient,
   deleteAllOrders

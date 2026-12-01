@@ -50,7 +50,10 @@ router.post('/:id/mark-paid', verifikasiToken, asyncHandler(orderController.mark
 // 8. POST /api/orders/:id/update-payment-client - Fallback callback payment dari client
 router.post('/:id/update-payment-client', asyncHandler(orderController.updatePaymentFromClient));
 
-// 9. DELETE /api/orders/today - Menghapus seluruh pesanan (Admin)
+// 9. POST /api/orders/:id/retry-payment - Verifikasi status ke Midtrans & bayar ulang aman (anti double payment)
+router.post('/:id/retry-payment', asyncHandler(orderController.retryPayment));
+
+// 10. DELETE /api/orders/today - Menghapus seluruh pesanan (Admin)
 router.delete('/today', verifikasiToken, asyncHandler(orderController.deleteAllOrders));
 
 module.exports = router;
