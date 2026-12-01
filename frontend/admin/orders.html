@@ -93,20 +93,11 @@ Keluar ke: Mengirim update status pesanan / pelunasan ke API backend /api/orders
 
       <!-- Filter Kategori Tabs -->
       <div class="filter-tabs">
-        <button onclick="setFilter('Semua', this)" class="filter-tab active">
-          Semua
-        </button>
-        <button onclick="setFilter('Menunggu', this)" class="filter-tab">
-          Menunggu <span class="filter-badge badge-menunggu" id="badge-Menunggu"></span>
-        </button>
-        <button onclick="setFilter('Diproses', this)" class="filter-tab">
+        <button onclick="setFilter('Diproses', this)" class="filter-tab active">
           Diproses <span class="filter-badge badge-diproses" id="badge-Diproses"></span>
         </button>
-        <button onclick="setFilter('Siap', this)" class="filter-tab">
-          Siap Diambil <span class="filter-badge badge-siap" id="badge-Siap"></span>
-        </button>
-        <button onclick="setFilter('Selesai', this)" class="filter-tab">
-          Selesai
+        <button onclick="setFilter('Diterima', this)" class="filter-tab">
+          Diterima <span class="filter-badge badge-diterima" id="badge-Diterima"></span>
         </button>
       </div>
 

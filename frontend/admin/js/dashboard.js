@@ -35,8 +35,8 @@ async function loadDashboard() {
     // Perbarui counter statistik UI
     document.getElementById('statMenu').textContent     = data.jumlah_menu ?? '—';
     document.getElementById('statHariIni').textContent  = data.pesanan_hari_ini ?? '—';
-    document.getElementById('statMenunggu').textContent = data.pesanan_menunggu ?? '—';
     document.getElementById('statDiproses').textContent = data.pesanan_diproses ?? '—';
+    document.getElementById('statDiterima').textContent = data.pesanan_diterima ?? '—';
 
     // Merender pesanan terbaru
     const container = document.getElementById('recentOrdersContainer');
@@ -63,9 +63,18 @@ async function loadDashboard() {
     lucide.createIcons();
 
   } catch (err) {
-    if (err.message.includes('401') || err.message.includes('403')) {
+    if (err.status === 401 || err.status === 403) {
       logout();
+      return;
     }
+    const container = document.getElementById('recentOrdersContainer');
+    container.innerHTML = `
+      <div style="text-align:center;padding:var(--space-8);color:var(--text-muted);">
+        <i data-lucide="wifi-off" style="width:32px;height:32px;margin:0 auto var(--space-3) auto;display:block;"></i>
+        <div style="margin-bottom:var(--space-3);">Gagal memuat data dashboard.</div>
+        <button onclick="loadDashboard()" class="btn btn-secondary btn-sm" style="width:auto;">Coba Lagi</button>
+      </div>`;
+    lucide.createIcons();
   }
 }
 
@@ -73,8 +82,7 @@ async function loadDashboard() {
  * 3. Fungsi Logout Administrator
  */
 function logout() {
-  localStorage.removeItem('admin_token');
-  localStorage.removeItem('admin_username');
+  API.removeToken();
   window.location.href = '/admin/login.html';
 }
 

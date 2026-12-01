@@ -18,46 +18,29 @@ lucide.createIcons();
 // 1. Validasi Sesi Admin
 const token = API.getToken();
 if (!token) { 
-  alert('Akses ditolak.'); 
   window.location.href = '/admin/login.html'; 
 }
 
 let allOrders = [];
-let filterAktif = 'Semua';
+let filterAktif = 'Diproses';
 
-// Konfigurasi Visual Status Pesanan
+// Konfigurasi Visual Status Pesanan (2 Status: Diproses -> Diterima)
 const statusConfig = {
-  'Menunggu': {
-    badgeClass:  'badge-menunggu',
-    nextStatus:  'Diproses',
-    nextLabel:   'Mulai Proses',
-    nextIcon:    'play-circle',
-    btnClass:    'btn-primary',
-    cardBorder:  'var(--status-waiting-border)',
-  },
   'Diproses': {
     badgeClass:  'badge-diproses',
-    nextStatus:  'Siap',
-    nextLabel:   'Tandai Siap',
-    nextIcon:    'bell',
-    btnClass:    'btn-secondary',
+    nextStatus:  'Diterima',
+    nextLabel:   'Tandai Diterima',
+    nextIcon:    'check-circle-2',
+    btnClass:    'btn-success',
     cardBorder:  'var(--status-process-border)',
   },
-  'Siap': {
-    badgeClass:  'badge-siap',
-    nextStatus:  'Selesai',
-    nextLabel:   'Selesaikan',
-    nextIcon:    'check',
-    btnClass:    'btn-success',
-    cardBorder:  'var(--status-ready-border)',
-  },
-  'Selesai': {
-    badgeClass:  'badge-selesai',
+  'Diterima': {
+    badgeClass:  'badge-diterima',
     nextStatus:  null,
     nextLabel:   null,
     nextIcon:    null,
     btnClass:    null,
-    cardBorder:  'var(--border)',
+    cardBorder:  'var(--status-ready-border)',
   },
 };
 
@@ -80,7 +63,7 @@ async function loadOrders() {
     updateBadges();
     renderOrders();
   } catch (err) {
-    if (err.message.includes('401') || err.message.includes('403')) {
+    if (err.status === 401 || err.status === 403) {
       logout();
       return;
     }
@@ -97,7 +80,7 @@ async function loadOrders() {
  * 3. Memperbarui badge penunjuk jumlah pesanan aktif pada tab filter
  */
 function updateBadges() {
-  ['Menunggu','Diproses','Siap'].forEach(s => {
+  ['Diproses', 'Diterima'].forEach(s => {
     const count = allOrders.filter(o => o.status === s).length;
     const el = document.getElementById(`badge-${s}`);
     if (el) el.textContent = count > 0 ? count : '';
@@ -109,15 +92,15 @@ function updateBadges() {
  */
 function renderOrders() {
   const container = document.getElementById('ordersContainer');
-  let filtered  = filterAktif === 'Semua' ? allOrders : allOrders.filter(o => o.status === filterAktif);
+  let filtered  = allOrders.filter(o => o.status === filterAktif);
 
-  // Mengurutkan: Antrean aktif FIFO, Pesanan selesai di paling bawah LIFO
-  const urutan = ['Menunggu', 'Diproses', 'Siap', 'Selesai'];
+  // Mengurutkan: Pesanan Diproses di atas (FIFO), Pesanan Diterima di bawah (terbaru dulu)
+  const urutan = ['Diproses', 'Diterima'];
   filtered = [...filtered].sort((a, b) => {
     const rankA = urutan.indexOf(a.status);
     const rankB = urutan.indexOf(b.status);
     if (rankA !== rankB) return rankA - rankB;
-    if (a.status === 'Selesai') return new Date(b.tanggal) - new Date(a.tanggal);
+    if (a.status === 'Diterima') return new Date(b.tanggal) - new Date(a.tanggal);
     return new Date(a.tanggal) - new Date(b.tanggal);
   });
 
@@ -133,7 +116,7 @@ function renderOrders() {
   }
 
   container.innerHTML = filtered.map(order => {
-    const cfg   = statusConfig[order.status] || statusConfig['Selesai'];
+    const cfg   = statusConfig[order.status] || statusConfig['Diproses'];
     const waktu = new Date(order.tanggal).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     const tgl   = new Date(order.tanggal).toLocaleDateString('id-ID', { day:'numeric', month:'short' });
 
@@ -193,11 +176,7 @@ function renderOrders() {
           </div>
           <div style="display:flex;align-items:center;">
             ${markPaidBtn}
-            ${(order.status !== 'Siap' && order.status !== 'Selesai') ? `
-            <button onclick="updateStatus(${order.id}, 'Selesai')" class="btn btn-ghost btn-sm" style="width:auto;font-size:0.75rem;color:var(--text-muted);">
-              <i data-lucide="skip-forward" style="width:12px;height:12px;"></i> Selesaikan
-            </button>` : ''}
-            ${order.status === 'Selesai' ? '<span style="font-size:0.78rem;color:var(--status-ready-text);">✓ Transaksi selesai</span>' : ''}
+            ${order.status === 'Diterima' ? '<span style="font-size:0.78rem;color:var(--status-ready-text);font-weight:600;">✓ Pesanan diterima</span>' : ''}
           </div>
         </div>
       </div>`;
@@ -211,9 +190,10 @@ function renderOrders() {
 async function updateStatus(orderId, newStatus) {
   try {
     await API.patch(`/api/orders/${orderId}/status`, { status: newStatus });
+    showToast(`Status pesanan diubah ke "${newStatus}".`, 'success');
     loadOrders();
   } catch (err) {
-    alert('Gagal mengubah status pesanan: ' + err.message);
+    showToast('Gagal mengubah status pesanan: ' + err.message, 'error');
   }
 }
 
@@ -221,12 +201,20 @@ async function updateStatus(orderId, newStatus) {
  * 6. Menandai pesanan lunas secara manual oleh kasir
  */
 async function markOrderPaid(orderId) {
-  if (!confirm('Tandai pesanan ini sebagai Lunas / Sudah Bayar?')) return;
+  const confirmed = await showConfirm({
+    title: 'Tandai Sudah Bayar?',
+    message: 'Pesanan ini akan ditandai sebagai Lunas / Sudah Bayar.',
+    confirmText: 'Ya, Lunas',
+    cancelText: 'Batal',
+    variant: 'primary'
+  });
+  if (!confirmed) return;
   try {
     await API.post(`/api/orders/${orderId}/mark-paid`);
+    showToast('Pesanan berhasil ditandai Lunas.', 'success');
     loadOrders();
   } catch (err) {
-    alert('Gagal menandai lunas: ' + err.message);
+    showToast('Gagal menandai lunas: ' + err.message, 'error');
   }
 }
 
@@ -243,13 +231,20 @@ function logout() {
  * 8. Menghapus seluruh data pesanan dengan konfirmasi ganda
  */
 async function clearTodayOrders() {
-  if (!confirm('Apakah Anda yakin ingin menghapus SEMUA data pesanan? Tindakan ini tidak dapat dibatalkan.')) return;
+  const confirmed = await showConfirm({
+    title: 'Hapus Semua Pesanan?',
+    message: 'Seluruh data pesanan akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.',
+    confirmText: 'Hapus Semua',
+    cancelText: 'Batal',
+    variant: 'danger'
+  });
+  if (!confirmed) return;
   try {
     const res = await API.delete('/api/orders/today');
-    alert(res.pesan || 'Seluruh pesanan berhasil dibersihkan.');
+    showToast(res.pesan || 'Seluruh pesanan berhasil dibersihkan.', 'success');
     loadOrders();
   } catch (err) {
-    alert('Gagal menghapus pesanan hari ini: ' + err.message);
+    showToast('Gagal menghapus pesanan hari ini: ' + err.message, 'error');
   }
 }
 

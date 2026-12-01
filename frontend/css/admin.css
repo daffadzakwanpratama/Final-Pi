@@ -583,6 +583,26 @@ body.admin-login-body {
 }
 .filter-tab:hover { border-color: var(--coffee-300); }
 .filter-tab.active { background: var(--primary); border-color: var(--primary); color: white; }
+.filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.filter-badge:empty {
+  display: none;
+}
+.filter-tab.active .filter-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  border-color: transparent;
+}
 .order-queue-num {
   font-size: 1.5rem;
   font-weight: 800;
