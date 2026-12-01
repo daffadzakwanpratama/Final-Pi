@@ -31,6 +31,20 @@ Keluar ke: Meneruskan pelanggan ke menu.html setelah nomor meja tersimpan.
     <h1 class="hero-title">Uncle <span>Jo</span></h1>
     <p class="hero-subtitle">Pesan favoritmu langsung dari meja, tanpa antre di kasir.</p>
 
+    <!-- Kartu Status Pesanan Aktif (Tampil langsung di halaman depan jika ada pesanan) -->
+    <a href="#" id="frontActiveOrderCard" style="display:none;width:100%;max-width:420px;margin-bottom:var(--space-4);padding:14px 16px;border-radius:var(--radius-lg);background:rgba(255,255,255,0.96);border:1.5px solid var(--status-waiting-border);color:var(--coffee-900);text-decoration:none;box-shadow:var(--shadow-md);align-items:center;justify-content:space-between;gap:12px;text-align:left;">
+      <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+        <span id="frontActiveOrderBadge" style="flex-shrink:0;width:32px;height:32px;border-radius:50%;background:#dc2626;color:#ffffff;font-size:0.82rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;">1</span>
+        <div style="min-width:0;">
+          <div id="frontActiveOrderTitle" style="font-size:0.86rem;font-weight:700;color:var(--coffee-900);line-height:1.3;">Pesanan Aktif</div>
+          <div id="frontActiveOrderSub" style="font-size:0.75rem;color:var(--text-secondary);line-height:1.35;margin-top:2px;">Ketuk untuk lihat status & pembayaran</div>
+        </div>
+      </div>
+      <span id="frontActiveOrderCta" style="flex-shrink:0;font-size:0.76rem;font-weight:700;color:var(--coffee-700);display:inline-flex;align-items:center;gap:3px;white-space:nowrap;">
+        Lihat <i data-lucide="chevron-right" style="width:15px;height:15px;"></i>
+      </span>
+    </a>
+
     <!-- Card Pilih Meja -->
     <div class="scan-card">
       <div class="scan-card-title" style="justify-content: center; font-size: 1.1rem; gap: 8px;">
@@ -68,6 +82,7 @@ Keluar ke: Meneruskan pelanggan ke menu.html setelah nomor meja tersimpan.
     </div>
   </div>
 
+  <script src="js/api.js"></script>
   <script src="js/index.js"></script>
 </body>
 </html>
