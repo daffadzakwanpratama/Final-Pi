@@ -218,21 +218,163 @@ async function getOrderStatus(req, res) {
 async function getDashboardSummary(req, res) {
   const menuCount = await db.query('SELECT COUNT(*) FROM menu');
   const ordersToday = await db.query("SELECT COUNT(*) FROM orders WHERE DATE(tanggal) = CURRENT_DATE");
+  const ordersWeek = await db.query("SELECT COUNT(*) FROM orders WHERE tanggal >= CURRENT_DATE - INTERVAL '6 days'");
+  const ordersPrevWeek = await db.query("SELECT COUNT(*) FROM orders WHERE tanggal >= CURRENT_DATE - INTERVAL '13 days' AND tanggal < CURRENT_DATE - INTERVAL '6 days'");
   const ordersProcessing = await db.query("SELECT COUNT(*) FROM orders WHERE status = 'Diproses'");
   const ordersReceived = await db.query("SELECT COUNT(*) FROM orders WHERE status = 'Diterima'");
-  
+  const ordersUnpaid = await db.query("SELECT COUNT(*) FROM orders WHERE status_pembayaran != 'Sudah Bayar'");
+
+  // Omset multi-periode (hari ini, 7 hari, 30 hari, 6 bulan, 12 bulan) - hanya transaksi lunas
+  const omsetStats = await db.query(`
+    SELECT
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE DATE(o.tanggal) = CURRENT_DATE), 0) AS omset_hari_ini,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE DATE(o.tanggal) = CURRENT_DATE - INTERVAL '1 day'), 0) AS omset_kemarin,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.tanggal >= CURRENT_DATE - INTERVAL '6 days'), 0) AS omset_7_hari,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.tanggal >= CURRENT_DATE - INTERVAL '13 days' AND o.tanggal < CURRENT_DATE - INTERVAL '6 days'), 0) AS omset_7_hari_lalu,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.tanggal >= CURRENT_DATE - INTERVAL '29 days'), 0) AS omset_30_hari,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.tanggal >= CURRENT_DATE - INTERVAL '59 days' AND o.tanggal < CURRENT_DATE - INTERVAL '29 days'), 0) AS omset_30_hari_lalu,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.tanggal >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '5 months'), 0) AS omset_6_bulan,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.tanggal >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months' AND o.tanggal < DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '5 months'), 0) AS omset_6_bulan_lalu,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.tanggal >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'), 0) AS omset_12_bulan,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.metode_pembayaran != 'nontunai'), 0) AS omset_tunai_total,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.metode_pembayaran = 'nontunai'), 0) AS omset_nontunai_total
+    FROM orders o
+    JOIN order_items oi ON oi.order_id = o.id
+    WHERE o.status_pembayaran = 'Sudah Bayar'
+  `);
+
+  // Omset & jumlah pesanan per hari (30 hari terakhir) — dipisah Tunai vs Non-Tunai
+  const dailyRes = await db.query(`
+    SELECT
+      TO_CHAR(DATE(o.tanggal), 'YYYY-MM-DD') AS tgl,
+      COUNT(DISTINCT o.id)::INT AS jumlah_pesanan,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.status_pembayaran = 'Sudah Bayar'), 0) AS total_omset,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.status_pembayaran = 'Sudah Bayar' AND o.metode_pembayaran != 'nontunai'), 0) AS omset_tunai,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.status_pembayaran = 'Sudah Bayar' AND o.metode_pembayaran = 'nontunai'), 0) AS omset_nontunai,
+      COUNT(DISTINCT o.id) FILTER (WHERE o.status = 'Diproses')::INT AS diproses,
+      COUNT(DISTINCT o.id) FILTER (WHERE o.status_pembayaran != 'Sudah Bayar')::INT AS belum_bayar
+    FROM orders o
+    LEFT JOIN order_items oi ON oi.order_id = o.id
+    WHERE o.tanggal >= CURRENT_DATE - INTERVAL '29 days'
+    GROUP BY DATE(o.tanggal)
+    ORDER BY DATE(o.tanggal) ASC
+  `);
+
+  // Omset per bulan (12 bulan terakhir) — dipisah Tunai vs Non-Tunai
+  const monthlyRes = await db.query(`
+    SELECT
+      TO_CHAR(DATE_TRUNC('month', o.tanggal), 'YYYY-MM') AS bulan,
+      COUNT(DISTINCT o.id)::INT AS jumlah_pesanan,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.status_pembayaran = 'Sudah Bayar'), 0) AS total_omset,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.status_pembayaran = 'Sudah Bayar' AND o.metode_pembayaran != 'nontunai'), 0) AS omset_tunai,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.status_pembayaran = 'Sudah Bayar' AND o.metode_pembayaran = 'nontunai'), 0) AS omset_nontunai
+    FROM orders o
+    LEFT JOIN order_items oi ON oi.order_id = o.id
+    WHERE o.tanggal >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'
+    GROUP BY DATE_TRUNC('month', o.tanggal)
+    ORDER BY DATE_TRUNC('month', o.tanggal) ASC
+  `);
+
+  // Omset per jam hari ini — dipisah Tunai vs Non-Tunai
+  const hourlyRes = await db.query(`
+    SELECT
+      EXTRACT(HOUR FROM o.tanggal)::INT AS jam,
+      COUNT(DISTINCT o.id)::INT AS jumlah_pesanan,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.status_pembayaran = 'Sudah Bayar'), 0) AS total_omset,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.status_pembayaran = 'Sudah Bayar' AND o.metode_pembayaran != 'nontunai'), 0) AS omset_tunai,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.status_pembayaran = 'Sudah Bayar' AND o.metode_pembayaran = 'nontunai'), 0) AS omset_nontunai
+    FROM orders o
+    LEFT JOIN order_items oi ON oi.order_id = o.id
+    WHERE DATE(o.tanggal) = CURRENT_DATE
+    GROUP BY jam
+    ORDER BY jam ASC
+  `);
+
+  // Penjualan per menu di 5 rentang waktu (Hari Ini, 7 Hari, 30 Hari, 6 Bulan, 12 Bulan) untuk Donut Chart
+  const topMenuRes = await db.query(`
+    SELECT
+      COALESCE(m.nama, 'Menu Terhapus') AS nama,
+      COALESCE(SUM(oi.qty) FILTER (WHERE DATE(o.tanggal) = CURRENT_DATE), 0)::INT AS qty_today,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE DATE(o.tanggal) = CURRENT_DATE), 0)::BIGINT AS omset_today,
+      COALESCE(SUM(oi.qty) FILTER (WHERE o.tanggal >= CURRENT_DATE - INTERVAL '6 days'), 0)::INT AS qty_7d,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.tanggal >= CURRENT_DATE - INTERVAL '6 days'), 0)::BIGINT AS omset_7d,
+      COALESCE(SUM(oi.qty) FILTER (WHERE o.tanggal >= CURRENT_DATE - INTERVAL '29 days'), 0)::INT AS qty_30d,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.tanggal >= CURRENT_DATE - INTERVAL '29 days'), 0)::BIGINT AS omset_30d,
+      COALESCE(SUM(oi.qty) FILTER (WHERE o.tanggal >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '5 months'), 0)::INT AS qty_6m,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.tanggal >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '5 months'), 0)::BIGINT AS omset_6m,
+      COALESCE(SUM(oi.qty) FILTER (WHERE o.tanggal >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'), 0)::INT AS qty_12m,
+      COALESCE(SUM(oi.subtotal) FILTER (WHERE o.tanggal >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'), 0)::BIGINT AS omset_12m
+    FROM order_items oi
+    JOIN orders o ON o.id = oi.order_id
+    LEFT JOIN menu m ON oi.menu_id = m.id
+    WHERE o.tanggal >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'
+    GROUP BY COALESCE(m.nama, 'Menu Terhapus')
+  `);
+
+  // 5 Pesanan Terbaru lengkap dengan total tagihan & pembayaran
   const recentOrders = await db.query(`
-    SELECT id, nomor_meja, nama_pelanggan, tanggal, status 
-    FROM orders 
-    ORDER BY tanggal DESC 
+    SELECT
+      o.id, o.nomor_meja, o.nama_pelanggan, o.tanggal, o.status,
+      o.metode_pembayaran, o.status_pembayaran,
+      COALESCE(SUM(oi.subtotal), 0) AS total_harga
+    FROM orders o
+    LEFT JOIN order_items oi ON oi.order_id = o.id
+    GROUP BY o.id
+    ORDER BY o.tanggal DESC
     LIMIT 5
   `);
 
+  const om = omsetStats.rows[0] || {};
   res.json({
     jumlah_menu: parseInt(menuCount.rows[0].count, 10),
     pesanan_hari_ini: parseInt(ordersToday.rows[0].count, 10),
+    pesanan_minggu_ini: parseInt(ordersWeek.rows[0].count, 10),
+    pesanan_minggu_lalu: parseInt(ordersPrevWeek.rows[0].count, 10),
     pesanan_diproses: parseInt(ordersProcessing.rows[0].count, 10),
     pesanan_diterima: parseInt(ordersReceived.rows[0].count, 10),
+    pesanan_belum_bayar: parseInt(ordersUnpaid.rows[0].count, 10),
+    omset_7_hari: Number(om.omset_7_hari || 0),
+    omset_7_hari_lalu: Number(om.omset_7_hari_lalu || 0),
+    omset_30_hari: Number(om.omset_30_hari || 0),
+    omset_30_hari_lalu: Number(om.omset_30_hari_lalu || 0),
+    omset_6_bulan: Number(om.omset_6_bulan || 0),
+    omset_6_bulan_lalu: Number(om.omset_6_bulan_lalu || 0),
+    omset_12_bulan: Number(om.omset_12_bulan || 0),
+    omset_hari_ini: Number(om.omset_hari_ini || 0),
+    omset_kemarin: Number(om.omset_kemarin || 0),
+    omset_tunai_total: Number(om.omset_tunai_total || 0),
+    omset_nontunai_total: Number(om.omset_nontunai_total || 0),
+    omset_per_hari: dailyRes.rows.map(r => ({
+      tgl: r.tgl,
+      jumlah_pesanan: Number(r.jumlah_pesanan || 0),
+      total_omset: Number(r.total_omset || 0),
+      omset_tunai: Number(r.omset_tunai || 0),
+      omset_nontunai: Number(r.omset_nontunai || 0),
+      diproses: Number(r.diproses || 0),
+      belum_bayar: Number(r.belum_bayar || 0)
+    })),
+    omset_per_bulan: monthlyRes.rows.map(r => ({
+      bulan: r.bulan,
+      jumlah_pesanan: Number(r.jumlah_pesanan || 0),
+      total_omset: Number(r.total_omset || 0),
+      omset_tunai: Number(r.omset_tunai || 0),
+      omset_nontunai: Number(r.omset_nontunai || 0)
+    })),
+    omset_per_jam: hourlyRes.rows.map(r => ({
+      jam: Number(r.jam),
+      jumlah_pesanan: Number(r.jumlah_pesanan || 0),
+      total_omset: Number(r.total_omset || 0),
+      omset_tunai: Number(r.omset_tunai || 0),
+      omset_nontunai: Number(r.omset_nontunai || 0)
+    })),
+    menu_terlaris: topMenuRes.rows.map(r => ({
+      nama: r.nama,
+      today: { qty: Number(r.qty_today || 0), omset: Number(r.omset_today || 0) },
+      '7d':  { qty: Number(r.qty_7d || 0), omset: Number(r.omset_7d || 0) },
+      '30d': { qty: Number(r.qty_30d || 0), omset: Number(r.omset_30d || 0) },
+      '6m':  { qty: Number(r.qty_6m || 0), omset: Number(r.omset_6m || 0) },
+      '12m': { qty: Number(r.qty_12m || 0), omset: Number(r.omset_12m || 0) }
+    })),
     pesanan_terbaru: recentOrders.rows
   });
 }
