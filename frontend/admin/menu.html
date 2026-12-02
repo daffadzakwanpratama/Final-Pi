@@ -77,37 +77,40 @@ Keluar ke: Mengirim request CRUD ke API backend /api/menu.
         <div class="admin-topbar-title">Kelola Menu</div>
         <div class="admin-topbar-sub">Tambah, edit, atau hapus item menu cafe</div>
       </div>
-      <button onclick="openMenuModal('add')" class="btn btn-primary btn-sm">
-        <i data-lucide="plus" style="width:15px;height:15px;"></i>
-        Tambah Menu
-      </button>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button onclick="openMenuModal('add')" class="btn btn-primary btn-sm">
+          <i data-lucide="plus" style="width:15px;height:15px;"></i>
+          Tambah Menu
+        </button>
+        <button type="button" onclick="logout()" class="mobile-logout-btn" title="Keluar" aria-label="Keluar">
+          <i data-lucide="log-out" style="width:16px;height:16px;"></i>
+        </button>
+      </div>
     </div>
 
     <!-- Page Content -->
     <div class="admin-page admin-page-with-bottom">
-      <div class="card">
-        <div class="table-wrap">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Gambar</th>
-                <th>Nama Menu & Deskripsi</th>
-                <th>Kategori</th>
-                <th>Varian</th>
-                <th>Harga</th>
-                <th>Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="menuTableBody">
-              <tr>
-                <td colspan="7" style="text-align:center;padding:var(--space-8);color:var(--text-muted);">
-                  <i data-lucide="loader-circle" style="width:24px;height:24px;margin:0 auto var(--space-3) auto;display:block;"></i>
-                  Memuat daftar menu...
-                </td>
-              </tr>
-            </tbody>
-          </table>
+      <!-- Toolbar Filter Kategori & Pencarian Menu -->
+      <div class="orders-toolbar-card">
+        <div class="orders-toolbar-row">
+          <div class="orders-clean-tabs" id="menuCategoryTabs">
+            <button onclick="setMenuCategory('Semua', this)" class="orders-clean-tab active">
+              Semua <span class="orders-clean-badge" id="menuCountSemua">0</span>
+            </button>
+          </div>
+
+          <div class="orders-search-box" style="max-width:300px;">
+            <i data-lucide="search" style="width:15px;height:15px;"></i>
+            <input type="text" id="menuSearchInput" placeholder="Cari nama atau deskripsi menu..." oninput="onSearchMenus(this.value)">
+          </div>
+        </div>
+      </div>
+
+      <!-- Grid Kartu Katalog Menu -->
+      <div class="admin-menu-grid" id="menuGridContainer">
+        <div style="grid-column:1/-1;text-align:center;padding:var(--space-10);color:var(--text-muted);">
+          <i data-lucide="loader-circle" style="width:28px;height:28px;margin:0 auto var(--space-3) auto;display:block;"></i>
+          Memuat daftar menu...
         </div>
       </div>
     </div>
@@ -126,81 +129,106 @@ Keluar ke: Mengirim request CRUD ke API backend /api/menu.
       <a href="categories.html" class="admin-mobile-nav-item">
         <i data-lucide="tags" style="width:20px;height:20px;"></i> Kategori
       </a>
-      <button onclick="logout()" class="admin-mobile-nav-item">
-        <i data-lucide="log-out" style="width:20px;height:20px;"></i> Keluar
-      </button>
     </nav>
   </div>
 
   <!-- Modal Kelola Menu -->
   <div class="admin-modal-overlay" id="menuModal">
-    <div class="admin-modal-box">
-      <div class="admin-modal-header">
-        <h3 id="modalTitle">Tambah Menu Baru</h3>
-        <button onclick="closeMenuModal()" style="border:none;background:none;cursor:pointer;color:var(--text-muted);">
+    <div class="admin-modal-box menu-modal-box">
+      <div class="order-detail-header">
+        <h3 id="modalTitle" style="font-size:1.05rem;font-weight:600;color:var(--text-primary);letter-spacing:-0.015em;margin:0;">Tambah Menu Baru</h3>
+        <button type="button" class="order-detail-close" onclick="closeMenuModal()" aria-label="Tutup">
           <i data-lucide="x" style="width:16px;height:16px;"></i>
         </button>
       </div>
-      <div class="admin-modal-body">
+      <div class="admin-modal-body" style="padding:18px 22px 20px;">
         <form id="menuForm" onsubmit="event.preventDefault(); submitMenu();">
           <input type="hidden" id="menuIdField">
-          
-          <div class="form-group">
-            <label class="form-label">Nama Menu</label>
-            <input type="text" id="namaMenu" class="form-control" placeholder="Masukkan nama menu" required>
-          </div>
 
-          <div class="form-group">
-            <label class="form-label">Kategori</label>
-            <select id="kategoriMenu" class="form-control" style="background-image:none;" required>
-              <!-- Dimuat dinamis -->
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" style="display:flex;align-items:center;gap:6px;">
-              <input type="checkbox" id="isHotIceMenu" onchange="toggleHargaVarian()">
-              <span>Menu ini memiliki Varian (Hot / Ice)?</span>
-            </label>
-          </div>
-
-          <!-- Input Harga Normal -->
-          <div class="form-group" id="hargaNormalGroup">
-            <label class="form-label">Harga (Rp)</label>
-            <input type="number" id="hargaMenu" class="form-control" placeholder="Masukkan harga menu" required min="0">
-          </div>
-
-          <!-- Input Harga Varian -->
-          <div id="hargaVarianContainer" style="display:none;gap:var(--space-3);margin-bottom:var(--space-4);">
-            <div class="form-group" style="flex:1;margin-bottom:0;">
-              <label class="form-label">Harga Hot (Rp)</label>
-              <input type="number" id="hargaHotMenu" class="form-control" placeholder="Hot" min="0">
+          <!-- Upload Foto Interaktif (Clickable Dropzone) -->
+          <label for="fotoMenu" class="menu-photo-dropzone">
+            <img id="imgPreview" class="menu-photo-preview" src="https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=500" alt="Preview Gambar">
+            <div class="menu-photo-text">
+              <div class="menu-photo-title">Foto Hidangan</div>
+              <div class="menu-photo-sub">Klik untuk unggah atau ganti foto • JPG/PNG maks. 1 MB</div>
             </div>
-            <div class="form-group" style="flex:1;margin-bottom:0;">
-              <label class="form-label">Harga Ice (Rp)</label>
-              <input type="number" id="hargaIceMenu" class="form-control" placeholder="Ice" min="0">
+            <span class="menu-photo-btn">Pilih Foto</span>
+            <input type="file" id="fotoMenu" accept="image/*" onchange="handleFileSelect(this)" style="display:none;">
+          </label>
+
+          <!-- Baris 1: Nama Menu & Kategori (2 Kolom) -->
+          <div class="menu-form-row-2">
+            <div class="form-group">
+              <label class="form-label">Nama Menu</label>
+              <input type="text" id="namaMenu" class="form-control" placeholder="Contoh: Caramel Latte" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Kategori</label>
+              <select id="kategoriMenu" class="form-control" required>
+                <!-- Dimuat dinamis -->
+              </select>
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label" style="display:flex;align-items:center;gap:6px;">
-              <input type="checkbox" id="isFavoritMenu">
-              <span>Tandai sebagai Menu Favorit</span>
+          <!-- Baris 2: Input Harga Normal dengan prefix Rp -->
+          <div class="form-group" id="hargaNormalGroup" style="margin-bottom:14px;">
+            <label class="form-label">Harga</label>
+            <div class="rp-input-wrap">
+              <span class="rp-prefix">Rp</span>
+              <input type="number" id="hargaMenu" class="form-control" placeholder="15000" required min="0">
+            </div>
+          </div>
+
+          <!-- Baris 2b: Input Harga Varian Hot & Ice -->
+          <div id="hargaVarianContainer" style="display:none;gap:12px;margin-bottom:14px;">
+            <div class="form-group" style="flex:1;margin-bottom:0;">
+              <label class="form-label">Harga Hot</label>
+              <div class="rp-input-wrap">
+                <span class="rp-prefix">Rp</span>
+                <input type="number" id="hargaHotMenu" class="form-control" placeholder="15000" min="0">
+              </div>
+            </div>
+            <div class="form-group" style="flex:1;margin-bottom:0;">
+              <label class="form-label">Harga Ice</label>
+              <div class="rp-input-wrap">
+                <span class="rp-prefix">Rp</span>
+                <input type="number" id="hargaIceMenu" class="form-control" placeholder="16000" min="0">
+              </div>
+            </div>
+          </div>
+
+          <!-- Baris 3: Toggle Varian & Favorit (2 Kolom) -->
+          <div class="menu-toggle-grid">
+            <label class="menu-toggle-card">
+              <div>
+                <div class="menu-toggle-title">Varian Hot / Ice</div>
+                <div class="menu-toggle-sub">Harga berbeda per suhu</div>
+              </div>
+              <span class="ios-switch">
+                <input type="checkbox" id="isHotIceMenu" onchange="toggleHargaVarian()">
+                <span class="ios-slider"></span>
+              </span>
+            </label>
+
+            <label class="menu-toggle-card">
+              <div>
+                <div class="menu-toggle-title">Menu Favorit</div>
+                <div class="menu-toggle-sub">Tampilkan label bintang</div>
+              </div>
+              <span class="ios-switch">
+                <input type="checkbox" id="isFavoritMenu">
+                <span class="ios-slider"></span>
+              </span>
             </label>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">Deskripsi</label>
-            <textarea id="deskripsiMenu" class="form-control" style="height:80px;resize:none;" placeholder="Tulis deskripsi singkat hidangan ini..."></textarea>
+          <!-- Baris 4: Deskripsi Singkat -->
+          <div class="form-group" style="margin-bottom:18px;">
+            <label class="form-label">Deskripsi Singkat</label>
+            <textarea id="deskripsiMenu" class="form-control" style="height:72px;resize:none;" placeholder="Tulis deskripsi singkat hidangan ini..."></textarea>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">Foto Hidangan</label>
-            <input type="file" id="fotoMenu" class="form-control" accept="image/*" onchange="handleFileSelect(this)">
-            <img id="imgPreview" class="img-preview" src="https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=500" alt="Preview Gambar">
-          </div>
-
-          <div class="admin-modal-footer">
+          <div class="admin-modal-footer" style="padding-top:14px;border-top:1px solid #f0e9e1;margin-top:0;">
             <button type="button" onclick="closeMenuModal()" class="btn btn-secondary btn-sm" style="width:auto;">Batal</button>
             <button type="submit" id="btnSimpanMenu" class="btn btn-primary btn-sm" style="width:auto;display:flex;align-items:center;gap:6px;">
               <i data-lucide="save" style="width:14px;height:14px;"></i>

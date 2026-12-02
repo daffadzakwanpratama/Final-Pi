@@ -25,6 +25,8 @@ let allCategories = [];
 let allMenus = []; 
 let modalMode = 'add';
 let base64Gambar = '';
+let selectedMenuCat = new URLSearchParams(window.location.search).get('kategori') || 'Semua';
+let menuSearchQuery = '';
 
 /**
  * 2. Membaca foto yang diunggah dan mengonversinya ke Base64 (Maks 1MB)
@@ -95,63 +97,113 @@ function toggleHargaVarian() {
   }
 }
 
+function setMenuCategory(cat, el) {
+  selectedMenuCat = cat;
+  document.querySelectorAll('#menuCategoryTabs .orders-clean-tab').forEach(t => t.classList.remove('active'));
+  if (el) el.classList.add('active');
+  renderMenuTable();
+}
+
+function onSearchMenus(val) {
+  menuSearchQuery = (val || '').trim().toLowerCase();
+  renderMenuTable();
+}
+
+function renderCategoryTabs() {
+  const wrap = document.getElementById('menuCategoryTabs');
+  if (!wrap) return;
+
+  const cats = [...new Set([...allCategories.map(c => c.nama), ...allMenus.map(m => m.kategori).filter(Boolean)])];
+  let html = `
+    <button onclick="setMenuCategory('Semua', this)" class="orders-clean-tab ${selectedMenuCat === 'Semua' ? 'active' : ''}">
+      Semua <span class="orders-clean-badge">${allMenus.length}</span>
+    </button>
+  `;
+  html += cats.map(cat => {
+    const count = allMenus.filter(m => m.kategori === cat).length;
+    return `
+      <button onclick="setMenuCategory('${cat.replace(/'/g, "\\'")}', this)" class="orders-clean-tab ${selectedMenuCat === cat ? 'active' : ''}">
+        ${cat} <span class="orders-clean-badge">${count}</span>
+      </button>
+    `;
+  }).join('');
+  wrap.innerHTML = html;
+}
+
 /**
- * 6. Merender tabel daftar menu
+ * 6. Merender grid kartu katalog menu
  */
 function renderMenuTable() {
-  const tbody = document.getElementById('menuTableBody');
-  if (!allMenus.length) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:var(--space-8);color:var(--text-muted);">
-      <i data-lucide="package-open" style="width:32px;height:32px;margin:0 auto var(--space-3) auto;display:block;"></i>
-      Belum ada menu terdaftar. Tambahkan menu baru.
-    </td></tr>`;
+  renderCategoryTabs();
+  const container = document.getElementById('menuGridContainer');
+  if (!container) return;
+
+  let filtered = selectedMenuCat === 'Semua'
+    ? allMenus
+    : allMenus.filter(m => m.kategori === selectedMenuCat);
+
+  if (menuSearchQuery) {
+    filtered = filtered.filter(m =>
+      (m.nama || '').toLowerCase().includes(menuSearchQuery) ||
+      (m.deskripsi || '').toLowerCase().includes(menuSearchQuery) ||
+      (m.kategori || '').toLowerCase().includes(menuSearchQuery)
+    );
+  }
+
+  if (!filtered.length) {
+    container.innerHTML = `
+      <div style="grid-column:1/-1;text-align:center;padding:var(--space-10);color:var(--text-muted);background:var(--surface-white);border:1px solid #e9e2d9;border-radius:14px;">
+        <i data-lucide="package-open" style="width:36px;height:36px;margin:0 auto var(--space-3) auto;display:block;"></i>
+        <div style="font-weight:600;color:var(--text-primary);margin-bottom:4px;">Menu tidak ditemukan</div>
+        <div style="font-size:0.82rem;">${menuSearchQuery ? 'Coba kata kunci pencarian lain.' : 'Belum ada menu pada kategori ini.'}</div>
+      </div>`;
     lucide.createIcons();
     return;
   }
 
-  tbody.innerHTML = allMenus.map(menu => {
-    const img = menu.gambar || 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=200';
-    let hargaText = formatRupiah(menu.harga);
-    
+  const fallbackImg = 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=400';
+
+  container.innerHTML = filtered.map(menu => {
+    const img = menu.gambar || fallbackImg;
+    let priceHtml = `<div class="admin-menu-price">${formatRupiah(menu.harga)}</div>`;
+
     if (menu.is_hot_ice) {
       const hHot = menu.harga_hot ? formatRupiah(menu.harga_hot) : '-';
       const hIce = menu.harga_ice ? formatRupiah(menu.harga_ice) : '-';
-      hargaText = `<div style="font-size:0.78rem;line-height:1.2;">
-        <div>Hot: ${hHot}</div>
-        <div>Ice: ${hIce}</div>
-      </div>`;
-    }
-    return `
-      <tr>
-        <td style="color:var(--text-muted);font-size:0.82rem;">#${menu.id}</td>
-        <td>
-          <img class="menu-thumb" src="${img}" alt="${menu.nama}" onerror="this.src='https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=200'">
-        </td>
-        <td>
-          <div style="font-weight:600;color:var(--text-primary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-            ${menu.nama}
-            ${menu.is_favorit ? `<span class="badge" style="background: #fdf2e9; color: #b06222; border-color: #f5c299; font-size: 0.65rem; padding: 2px 6px; display: inline-flex; align-items: center; gap: 2px; text-transform: none;"><i data-lucide="star" style="width:10px;height:10px;fill:#b06222;stroke:none;"></i> Favorit</span>` : ''}
+      priceHtml = `
+        <div class="admin-menu-price">
+          <div class="admin-menu-price-split">
+            <span>Hot ${hHot}</span>
+            <span>Ice ${hIce}</span>
           </div>
-          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;max-width:240px;white-space:normal;line-height:1.3;">${menu.deskripsi || '-'}</div>
-        </td>
-        <td><span class="badge" style="background:var(--surface-beige);color:var(--coffee-600);border-color:var(--border);">${menu.kategori}</span></td>
-        <td>
-          <span class="badge ${menu.is_hot_ice ? 'badge-menunggu' : 'badge-selesai'}">
-            ${menu.is_hot_ice ? 'Hot / Ice' : 'Normal'}
-          </span>
-        </td>
-        <td style="font-weight:600;">${hargaText}</td>
-        <td>
-          <div style="display:flex;gap:var(--space-2);">
-            <button onclick="editMenuPrep(${menu.id})" class="btn btn-secondary btn-sm" style="width:auto;">
+        </div>`;
+    }
+
+    return `
+      <div class="admin-menu-card">
+        <div class="admin-menu-thumb-wrap">
+          <img class="admin-menu-thumb" src="${img}" alt="${menu.nama}" onerror="this.src='${fallbackImg}'">
+          ${menu.is_favorit ? `<span class="admin-menu-fav-pill"><i data-lucide="star" style="width:11px;height:11px;fill:#fde68a;stroke:none;"></i> Favorit</span>` : ''}
+          ${menu.is_hot_ice ? `<span class="admin-menu-varian-pill">Hot / Ice</span>` : ''}
+        </div>
+        <div class="admin-menu-body">
+          <div class="admin-menu-meta-top">
+            <span class="admin-menu-cat">${menu.kategori || 'Lainnya'}</span>
+            <span class="admin-menu-id">#${menu.id}</span>
+          </div>
+          <div class="admin-menu-name">${menu.nama}</div>
+          <div class="admin-menu-desc">${menu.deskripsi || 'Tidak ada deskripsi menu.'}</div>
+          ${priceHtml}
+          <div class="admin-menu-actions">
+            <button onclick="editMenuPrep(${menu.id})" class="admin-menu-edit-btn">
               <i data-lucide="pencil" style="width:13px;height:13px;"></i> Edit
             </button>
-            <button onclick="hapusMenu(${menu.id}, '${menu.nama.replace(/'/g, "\\'")}')" class="btn btn-danger btn-sm" style="width:auto;">
-              <i data-lucide="trash-2" style="width:13px;height:13px;"></i> Hapus
+            <button onclick="hapusMenu(${menu.id})" class="admin-menu-del-btn" title="Hapus menu">
+              <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
             </button>
           </div>
-        </td>
-      </tr>`;
+        </div>
+      </div>`;
   }).join('');
   lucide.createIcons();
 }
@@ -250,11 +302,14 @@ async function submitMenu() {
 /**
  * 11. Menghapus menu dari API backend
  */
-async function hapusMenu(id, nama) {
+async function hapusMenu(id) {
+  const menu = allMenus.find(m => m.id === id);
+  const nama = menu ? menu.nama : `#${id}`;
+
   const confirmed = await showConfirm({
-    title: 'Hapus Menu?',
-    message: `Menu "${nama}" akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`,
-    confirmText: 'Hapus',
+    title: 'Yakin Ingin Menghapus Menu?',
+    message: `Menu "${nama}" akan dihapus permanen dari katalog pelanggan dan tidak dapat dikembalikan.`,
+    confirmText: 'Ya, Hapus Permanen',
     cancelText: 'Batal',
     variant: 'danger'
   });
