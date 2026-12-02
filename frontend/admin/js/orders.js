@@ -31,7 +31,7 @@ let searchQuery = '';
 const urlFilter = new URLSearchParams(window.location.search).get('filter');
 if (urlFilter === 'belum-bayar') {
   filterAktif = 'Belum Bayar';
-  document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.orders-clean-tab').forEach(t => t.classList.remove('active'));
   const unpaidTab = document.getElementById('tab-BelumBayar');
   if (unpaidTab) unpaidTab.classList.add('active');
 }
@@ -61,7 +61,7 @@ const statusConfig = {
  */
 function setFilter(status, el) {
   filterAktif = status;
-  document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.orders-clean-tab').forEach(t => t.classList.remove('active'));
   el.classList.add('active');
   renderOrders();
 }
@@ -79,24 +79,105 @@ function onSearchOrders(val) {
   renderOrders();
 }
 
-function onChangeDateFilter(val) {
-  filterTanggal = val || '';
-  const clearBtn = document.getElementById('btnClearDate');
-  if (clearBtn) clearBtn.style.display = filterTanggal ? 'inline-flex' : 'none';
-  updateBadges();
-  renderOrders();
-}
+/* --- Custom Calendar Date Picker --- */
+let calViewYear = new Date().getFullYear();
+let calViewMonth = new Date().getMonth();
 
-function clearDateFilter() {
-  const input = document.getElementById('orderDateFilter');
-  if (input) input.value = '';
-  onChangeDateFilter('');
+function formatDateKey(y, m, d) {
+  return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
 function toLocalDateKey(tanggalStr) {
   const d = new Date(tanggalStr);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return formatDateKey(d.getFullYear(), d.getMonth(), d.getDate());
 }
+
+function toggleCalendar(e) {
+  e.stopPropagation();
+  const picker = document.getElementById('orderCalPicker');
+  if (!picker) return;
+  const willOpen = !picker.classList.contains('open');
+  picker.classList.toggle('open', willOpen);
+  if (willOpen) renderCalendar();
+}
+
+function changeCalMonth(delta) {
+  calViewMonth += delta;
+  if (calViewMonth < 0) { calViewMonth = 11; calViewYear--; }
+  if (calViewMonth > 11) { calViewMonth = 0; calViewYear++; }
+  renderCalendar();
+}
+
+function renderCalendar() {
+  const monthLabel = document.getElementById('calMonthLabel');
+  const daysGrid = document.getElementById('calDaysGrid');
+  if (!monthLabel || !daysGrid) return;
+
+  const refDate = new Date(calViewYear, calViewMonth, 1);
+  monthLabel.textContent = refDate.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+
+  const firstWeekday = refDate.getDay();
+  const daysInMonth = new Date(calViewYear, calViewMonth + 1, 0).getDate();
+  const todayKey = toLocalDateKey(new Date());
+  const datesWithOrders = new Set(allOrders.map(o => toLocalDateKey(o.tanggal)));
+
+  let html = '';
+  for (let i = 0; i < firstWeekday; i++) {
+    html += '<button type="button" class="cal-day empty" tabindex="-1"></button>';
+  }
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const key = formatDateKey(calViewYear, calViewMonth, day);
+    const isToday = key === todayKey;
+    const isSelected = key === filterTanggal;
+    const hasOrders = datesWithOrders.has(key);
+    const classes = ['cal-day', isToday ? 'today' : '', isSelected ? 'selected' : ''].filter(Boolean).join(' ');
+    html += `<button type="button" class="${classes}" onclick="selectDate('${key}')">
+      <span>${day}</span>
+      ${hasOrders ? '<span class="cal-day-dot"></span>' : ''}
+    </button>`;
+  }
+
+  daysGrid.innerHTML = html;
+}
+
+function selectDate(dateKey) {
+  filterTanggal = dateKey || '';
+  const picker = document.getElementById('orderCalPicker');
+  const labelEl = document.getElementById('calTriggerLabel');
+
+  if (filterTanggal) {
+    const [y, m, d] = filterTanggal.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    calViewYear = y;
+    calViewMonth = m - 1;
+    if (labelEl) labelEl.textContent = dt.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    if (picker) picker.classList.add('has-date');
+  } else {
+    if (labelEl) labelEl.textContent = 'Semua Tanggal';
+    if (picker) picker.classList.remove('has-date');
+  }
+
+  if (picker) picker.classList.remove('open');
+  updateBadges();
+  renderOrders();
+}
+
+function pickQuickDate(type) {
+  const d = new Date();
+  if (type === 'yesterday') d.setDate(d.getDate() - 1);
+  selectDate(formatDateKey(d.getFullYear(), d.getMonth(), d.getDate()));
+}
+
+function clearDateFilter(e) {
+  if (e) e.stopPropagation();
+  selectDate('');
+}
+
+document.addEventListener('click', () => {
+  const picker = document.getElementById('orderCalPicker');
+  if (picker) picker.classList.remove('open');
+});
 
 function matchPaymentMethod(order) {
   if (filterTanggal && toLocalDateKey(order.tanggal) !== filterTanggal) return false;
@@ -445,4 +526,89 @@ async function clearTodayOrders() {
 }
 
 loadOrders();
-setInterval(loadOrders, 30000);
+
+/**
+ * 9. Koneksi Real-Time Ringan via Server-Sent Events (SSE)
+ * Pesanan baru langsung muncul seketika tanpa polling terus-menerus ke database.
+ * Dilengkapi fallback hemat (hanya aktif jika SSE putus & tab sedang dilihat).
+ */
+let orderEventSource = null;
+let fallbackInterval = null;
+
+function setLiveBadge(isConnected) {
+  const pill = document.getElementById('liveStatusPill');
+  if (!pill) return;
+  if (isConnected) {
+    pill.style.background = '#f0fdf4';
+    pill.style.borderColor = '#bbf7d0';
+    pill.style.color = '#15803d';
+    pill.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#16a34a;"></span> Live';
+  } else {
+    pill.style.background = '#fff8f0';
+    pill.style.borderColor = '#ffd8a8';
+    pill.style.color = '#c45e00';
+    pill.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#d97706;"></span> Menyambung...';
+  }
+}
+
+function connectOrderStream() {
+  if (typeof EventSource === 'undefined') {
+    startLightFallback();
+    return;
+  }
+
+  const jwt = API.getToken();
+  if (!jwt) return;
+
+  orderEventSource = new EventSource(`/api/orders/stream?token=${encodeURIComponent(jwt)}`);
+
+  orderEventSource.addEventListener('connected', () => {
+    setLiveBadge(true);
+    if (fallbackInterval) {
+      clearInterval(fallbackInterval);
+      fallbackInterval = null;
+    }
+  });
+
+  orderEventSource.addEventListener('new_order', (e) => {
+    try {
+      const payload = JSON.parse(e.data || '{}');
+      const idStr = payload.id ? `#${String(payload.id).padStart(3, '0')}` : '';
+      showToast(`Pesanan baru ${idStr} masuk dari Meja ${payload.nomor_meja || '—'}!`, 'info', 4000);
+    } catch (_) {}
+    loadOrders();
+  });
+
+  orderEventSource.addEventListener('order_updated', () => {
+    loadOrders();
+  });
+
+  orderEventSource.onerror = () => {
+    setLiveBadge(false);
+    // Fallback hemat hanya saat tab aktif (misal jika hosting serverless menutup SSE)
+    startLightFallback();
+  };
+}
+
+function startLightFallback() {
+  if (fallbackInterval) return;
+  fallbackInterval = setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      loadOrders();
+    }
+  }, 20000);
+}
+
+// Refresh otomatis sekali saat admin kembali membuka tab browser
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    loadOrders();
+  }
+});
+
+window.addEventListener('beforeunload', () => {
+  if (orderEventSource) orderEventSource.close();
+  if (fallbackInterval) clearInterval(fallbackInterval);
+});
+
+connectOrderStream();

@@ -78,43 +78,30 @@ Keluar ke: Mengirim update status pesanan / pelunasan ke API backend /api/orders
         <div class="admin-topbar-title">Antrean Pesanan</div>
         <div class="admin-topbar-sub">Kelola dan pantau proses pesanan masuk secara real-time</div>
       </div>
-      <div style="display:flex;align-items:center;padding-right:12px;gap:12px;">
-        <button onclick="loadOrders()" class="btn btn-secondary btn-sm" style="width:auto;display:flex;align-items:center;gap:6px;">
-          <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> Refresh
-        </button>
-        <button onclick="clearTodayOrders()" class="btn btn-sm" style="width:auto;font-size:0.72rem;padding:6px 12px;color:#dc2626;border:1px solid #fecaca;background:#fef2f2;display:flex;align-items:center;gap:4px;cursor:pointer;font-weight:600;border-radius:6px;">
-          <i data-lucide="trash-2" style="width:12px;height:12px;"></i> Bersihkan Hari Ini
-        </button>
+      <div style="display:flex;align-items:center;">
+        <span id="liveStatusPill" style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:#f0fdf4;border:1px solid #bbf7d0;color:#15803d;font-size:0.75rem;font-weight:600;">
+          <span style="width:7px;height:7px;border-radius:50%;background:#16a34a;"></span>
+          Live
+        </span>
       </div>
     </div>
 
     <!-- Page Content -->
     <div class="admin-page admin-page-with-bottom">
 
-      <!-- Filter Tabs + Pencarian + Filter Metode Pembayaran -->
-      <div class="orders-controls-bar">
-        <div class="filter-tabs">
-          <button id="tab-Diproses" onclick="setFilter('Diproses', this)" class="filter-tab active">
-            Diproses <span class="filter-badge badge-diproses" id="badge-Diproses"></span>
-          </button>
-          <button id="tab-Diterima" onclick="setFilter('Diterima', this)" class="filter-tab">
-            Diterima <span class="filter-badge badge-diterima" id="badge-Diterima"></span>
-          </button>
-          <button id="tab-BelumBayar" onclick="setFilter('Belum Bayar', this)" class="filter-tab">
-            Belum Bayar <span class="filter-badge badge-menunggu" id="badge-BelumBayar"></span>
-          </button>
-        </div>
-
-        <div class="orders-right-controls">
-          <div class="orders-search-box">
-            <i data-lucide="search" style="width:15px;height:15px;"></i>
-            <input type="text" id="orderSearchInput" placeholder="Cari nama, meja, menu, atau #ID..." oninput="onSearchOrders(this.value)">
-          </div>
-
-          <div class="orders-date-wrap">
-            <input type="date" id="orderDateFilter" class="orders-date-input" onchange="onChangeDateFilter(this.value)" title="Filter berdasarkan tanggal transaksi">
-            <button type="button" id="btnClearDate" class="orders-date-clear" onclick="clearDateFilter()" title="Hapus filter tanggal">
-              <i data-lucide="x" style="width:13px;height:13px;"></i>
+      <!-- Toolbar Filter & Pencarian Terpadu -->
+      <div class="orders-toolbar-card">
+        <!-- Baris 1: Tab Status + Filter Metode Pembayaran -->
+        <div class="orders-toolbar-row">
+          <div class="orders-clean-tabs">
+            <button id="tab-Diproses" onclick="setFilter('Diproses', this)" class="orders-clean-tab active">
+              Diproses <span class="orders-clean-badge" id="badge-Diproses"></span>
+            </button>
+            <button id="tab-Diterima" onclick="setFilter('Diterima', this)" class="orders-clean-tab">
+              Diterima <span class="orders-clean-badge" id="badge-Diterima"></span>
+            </button>
+            <button id="tab-BelumBayar" onclick="setFilter('Belum Bayar', this)" class="orders-clean-tab">
+              Belum Bayar <span class="orders-clean-badge" id="badge-BelumBayar"></span>
             </button>
           </div>
 
@@ -122,6 +109,48 @@ Keluar ke: Mengirim update status pesanan / pelunasan ke API backend /api/orders
             <button type="button" class="pay-seg-btn active" onclick="setPaymentFilter('semua', this)">Semua</button>
             <button type="button" class="pay-seg-btn" onclick="setPaymentFilter('tunai', this)">Tunai</button>
             <button type="button" class="pay-seg-btn" onclick="setPaymentFilter('nontunai', this)">Non-Tunai</button>
+          </div>
+        </div>
+
+        <div class="orders-toolbar-divider"></div>
+
+        <!-- Baris 2: Pencarian + Custom Calendar Date Picker -->
+        <div class="orders-toolbar-row">
+          <div class="orders-search-box">
+            <i data-lucide="search" style="width:15px;height:15px;"></i>
+            <input type="text" id="orderSearchInput" placeholder="Cari nama pelanggan, nomor meja, menu, atau #ID..." oninput="onSearchOrders(this.value)">
+          </div>
+
+          <div class="cal-picker" id="orderCalPicker">
+            <button type="button" class="cal-trigger" onclick="toggleCalendar(event)">
+              <i data-lucide="calendar" style="width:15px;height:15px;color:var(--coffee-600);"></i>
+              <span id="calTriggerLabel">Semua Tanggal</span>
+              <i data-lucide="chevron-down" style="width:14px;height:14px;color:var(--text-muted);"></i>
+            </button>
+            <button type="button" class="cal-clear-btn" onclick="clearDateFilter(event)" title="Tampilkan semua tanggal">
+              <i data-lucide="x" style="width:14px;height:14px;"></i>
+            </button>
+
+            <div class="cal-popover" id="calPopover" onclick="event.stopPropagation()">
+              <div class="cal-quick-row">
+                <button type="button" class="cal-quick-btn" onclick="pickQuickDate('today')">Hari Ini</button>
+                <button type="button" class="cal-quick-btn" onclick="pickQuickDate('yesterday')">Kemarin</button>
+                <button type="button" class="cal-quick-btn" onclick="clearDateFilter()">Semua</button>
+              </div>
+              <div class="cal-nav">
+                <button type="button" class="cal-nav-btn" onclick="changeCalMonth(-1)" aria-label="Bulan sebelumnya">
+                  <i data-lucide="chevron-left" style="width:15px;height:15px;"></i>
+                </button>
+                <span class="cal-month-label" id="calMonthLabel">Desember 2026</span>
+                <button type="button" class="cal-nav-btn" onclick="changeCalMonth(1)" aria-label="Bulan berikutnya">
+                  <i data-lucide="chevron-right" style="width:15px;height:15px;"></i>
+                </button>
+              </div>
+              <div class="cal-weekdays">
+                <span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span>
+              </div>
+              <div class="cal-days" id="calDaysGrid"></div>
+            </div>
           </div>
         </div>
       </div>
