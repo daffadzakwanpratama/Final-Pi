@@ -23,6 +23,9 @@ if (!token) {
 
 let allOrders = [];
 let filterAktif = 'Diproses';
+let filterPembayaran = 'semua'; // 'semua' | 'tunai' | 'nontunai'
+let filterTanggal = ''; // 'YYYY-MM-DD' atau kosong (semua tanggal)
+let searchQuery = '';
 
 // Deteksi filter otomatis dari parameter URL (misal klik kartu "Belum Bayar" dari Dashboard)
 const urlFilter = new URLSearchParams(window.location.search).get('filter');
@@ -63,6 +66,45 @@ function setFilter(status, el) {
   renderOrders();
 }
 
+function setPaymentFilter(method, el) {
+  filterPembayaran = method;
+  document.querySelectorAll('.pay-seg-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  updateBadges();
+  renderOrders();
+}
+
+function onSearchOrders(val) {
+  searchQuery = (val || '').trim().toLowerCase();
+  renderOrders();
+}
+
+function onChangeDateFilter(val) {
+  filterTanggal = val || '';
+  const clearBtn = document.getElementById('btnClearDate');
+  if (clearBtn) clearBtn.style.display = filterTanggal ? 'inline-flex' : 'none';
+  updateBadges();
+  renderOrders();
+}
+
+function clearDateFilter() {
+  const input = document.getElementById('orderDateFilter');
+  if (input) input.value = '';
+  onChangeDateFilter('');
+}
+
+function toLocalDateKey(tanggalStr) {
+  const d = new Date(tanggalStr);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function matchPaymentMethod(order) {
+  if (filterTanggal && toLocalDateKey(order.tanggal) !== filterTanggal) return false;
+  if (filterPembayaran === 'semua') return true;
+  if (filterPembayaran === 'nontunai') return order.metode_pembayaran === 'nontunai';
+  return order.metode_pembayaran !== 'nontunai';
+}
+
 /**
  * 2. Mengambil seluruh pesanan dari API backend
  */
@@ -89,12 +131,13 @@ async function loadOrders() {
  * 3. Memperbarui badge penunjuk jumlah pesanan aktif pada tab filter
  */
 function updateBadges() {
+  const scoped = allOrders.filter(matchPaymentMethod);
   ['Diproses', 'Diterima'].forEach(s => {
-    const count = allOrders.filter(o => o.status === s).length;
+    const count = scoped.filter(o => o.status === s).length;
     const el = document.getElementById(`badge-${s}`);
     if (el) el.textContent = count > 0 ? count : '';
   });
-  const unpaidCount = allOrders.filter(o => o.status_pembayaran !== 'Sudah Bayar').length;
+  const unpaidCount = scoped.filter(o => o.status_pembayaran !== 'Sudah Bayar').length;
   const unpaidEl = document.getElementById('badge-BelumBayar');
   if (unpaidEl) unpaidEl.textContent = unpaidCount > 0 ? unpaidCount : '';
 }
@@ -104,9 +147,27 @@ function updateBadges() {
  */
 function renderOrders() {
   const container = document.getElementById('ordersContainer');
-  let filtered = filterAktif === 'Belum Bayar'
-    ? allOrders.filter(o => o.status_pembayaran !== 'Sudah Bayar')
-    : allOrders.filter(o => o.status === filterAktif);
+  let filtered = allOrders.filter(matchPaymentMethod);
+
+  filtered = filterAktif === 'Belum Bayar'
+    ? filtered.filter(o => o.status_pembayaran !== 'Sudah Bayar')
+    : filtered.filter(o => o.status === filterAktif);
+
+  if (searchQuery) {
+    filtered = filtered.filter(o => {
+      const idStr = `#${String(o.id).padStart(3, '0')}`;
+      const rawId = String(o.id);
+      const nama = (o.nama_pelanggan || '').toLowerCase();
+      const meja = `meja ${o.nomor_meja}`.toLowerCase();
+      const itemNames = (o.items || []).map(i => (i.nama || '').toLowerCase()).join(' ');
+      return nama.includes(searchQuery) ||
+        meja.includes(searchQuery) ||
+        String(o.nomor_meja).toLowerCase().includes(searchQuery) ||
+        idStr.includes(searchQuery) ||
+        rawId.includes(searchQuery) ||
+        itemNames.includes(searchQuery);
+    });
+  }
 
   // Mengurutkan: Pesanan Diproses di atas (FIFO), Pesanan Diterima di bawah (terbaru dulu)
   const urutan = ['Diproses', 'Diterima'];
@@ -132,71 +193,69 @@ function renderOrders() {
   container.innerHTML = filtered.map(order => {
     const cfg   = statusConfig[order.status] || statusConfig['Diproses'];
     const waktu = new Date(order.tanggal).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-    const tgl   = new Date(order.tanggal).toLocaleDateString('id-ID', { day:'numeric', month:'short' });
+    const tgl   = new Date(order.tanggal).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+    const items = order.items || [];
+    const totalHarga = items.reduce((sum, item) => sum + Number(item.subtotal || 0), 0);
 
-    // Merender detail item
-    const itemsHtml = (order.items || []).map(item => {
+    const visibleItems = items.slice(0, 3);
+    const extraCount = items.length - visibleItems.length;
+
+    const itemsHtml = visibleItems.map(item => {
       const vText = item.varian ? ` (${item.varian})` : '';
-      return `<div class="order-item-row">
-        <span>${item.nama}${vText} <strong style="color:var(--coffee-600)">×${item.qty}</strong></span>
-        <span style="font-weight:600;">${formatRupiah(item.subtotal)}</span>
-      </div>`;
-    }).join('');
+      return `
+        <div class="pos-item-line">
+          <div class="pos-item-left">
+            <span class="pos-item-qty">${item.qty}×</span>
+            <span class="pos-item-name">${item.nama || 'Menu'}${vText}</span>
+          </div>
+          <span class="pos-item-price">${formatRupiah(item.subtotal)}</span>
+        </div>`;
+    }).join('') + (extraCount > 0 ? `<div style="font-size:0.74rem;color:var(--text-muted);padding-left:30px;">+${extraCount} menu lainnya</div>` : '');
 
-    const totalHarga = (order.items || []).reduce((sum, item) => sum + Number(item.subtotal || 0), 0);
+    const isPaid = order.status_pembayaran === 'Sudah Bayar';
+    const methodLabel = order.metode_pembayaran === 'nontunai' ? 'Non-Tunai' : 'Tunai';
 
-    const actionBtn = cfg.nextStatus ? `
-      <button onclick="event.stopPropagation(); updateStatus(${order.id}, '${cfg.nextStatus}')" class="btn ${cfg.btnClass} btn-sm" style="width:auto;">
-        <i data-lucide="${cfg.nextIcon}" style="width:14px;height:14px;"></i>
-        ${cfg.nextLabel}
+    const markPaidBtn = !isPaid ? `
+      <button onclick="event.stopPropagation(); markOrderPaid(${order.id})" class="btn btn-secondary btn-sm" style="width:auto;font-size:0.75rem;padding:5px 11px;border-radius:8px;">
+        Lunas
       </button>` : '';
 
-    const paymentMethodText = order.metode_pembayaran === 'nontunai' ? '💳 Non-Tunai' : '💵 Tunai';
-    const paymentStatusText = order.status_pembayaran || 'Belum Bayar';
-    
-    let paymentBadgeClass = 'badge-menunggu';
-    if (order.status_pembayaran === 'Sudah Bayar') {
-      paymentBadgeClass = 'badge-selesai';
-    } else if (order.status_pembayaran === 'Gagal') {
-      paymentBadgeClass = 'badge-diproses'; 
-    }
-
-    const markPaidBtn = (order.status_pembayaran !== 'Sudah Bayar') ? `
-      <button onclick="event.stopPropagation(); markOrderPaid(${order.id})" class="btn btn-secondary btn-sm" style="width:auto;font-size:0.75rem;padding:4px 10px;margin-right:8px;background:#fdf2e9;color:#b06222;border-color:#f5c299;display:inline-flex;align-items:center;gap:4px;">
-        <i data-lucide="check" style="width:12px;height:12px;"></i> Lunas
+    const acceptBtn = cfg.nextStatus ? `
+      <button onclick="event.stopPropagation(); updateStatus(${order.id}, '${cfg.nextStatus}')" class="btn btn-primary btn-sm" style="width:auto;font-size:0.75rem;padding:5px 12px;border-radius:8px;">
+        Terima
       </button>` : '';
+
+    const footerRightHtml = (markPaidBtn || acceptBtn)
+      ? `<div class="pos-footer-actions">${markPaidBtn}${acceptBtn}</div>`
+      : `<span style="font-size:0.75rem;color:var(--text-muted);">${tgl}, ${waktu}</span>`;
 
     return `
-      <div class="order-card order-card-clickable" style="border-color:${cfg.cardBorder};" onclick="openOrderDetail(${order.id})" title="Klik untuk melihat rincian pesanan">
-        <div class="order-card-header" style="align-items:flex-start;">
-          <div>
-            <div style="display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;">
-              <div class="order-queue-num">#${String(order.id).padStart(3,'0')}</div>
-              <span class="badge ${cfg.badgeClass}">${order.status}</span>
-            </div>
-            <div class="order-card-meta" style="margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;line-height:1.4;">
-              <span><strong>${order.nama_pelanggan || 'Pelanggan'}</strong> &bull; Meja ${order.nomor_meja} &bull; ${tgl}, ${waktu}</span>
-              <span style="font-weight:600;color:var(--text-muted);font-size:0.75rem;">${paymentMethodText}</span>
-              <span class="badge ${paymentBadgeClass}" style="font-size:0.68rem;padding:2px 8px;text-transform:none;">${paymentStatusText}</span>
-            </div>
+      <div class="pos-order-card" onclick="openOrderDetail(${order.id})" title="Klik untuk melihat rincian pesanan">
+        <div class="pos-card-top">
+          <div class="pos-card-id-group">
+            <span class="pos-card-table">Meja ${order.nomor_meja}</span>
+            <span class="pos-card-num">#${String(order.id).padStart(3, '0')}</span>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-            ${actionBtn}
-            <span class="order-card-open-hint" title="Lihat detail pesanan">
+          <div class="pos-card-right-meta">
+            <span class="pos-status-dot ${order.status === 'Diterima' ? 'done' : ''}">${order.status}</span>
+            <span class="pos-card-arrow">
               <i data-lucide="arrow-up-right" style="width:15px;height:15px;"></i>
             </span>
           </div>
         </div>
-        <div class="order-card-body">${itemsHtml || '<p style="color:var(--text-muted);font-size:0.85rem;">Detail item tidak tersedia.</p>'}</div>
-        <div class="order-card-footer">
-          <div>
-            <div class="order-total-label">Total Tagihan</div>
-            <div class="order-total-value">${formatRupiah(totalHarga)}</div>
-          </div>
-          <div style="display:flex;align-items:center;">
-            ${markPaidBtn}
-            ${order.status === 'Diterima' ? '<span style="font-size:0.78rem;color:var(--status-ready-text);font-weight:600;">✓ Pesanan diterima</span>' : ''}
-          </div>
+
+        <div class="pos-card-sub">
+          <span>${order.nama_pelanggan || 'Pelanggan'} &middot; ${methodLabel} &middot; ${tgl}, ${waktu}</span>
+          <span class="pos-pay-state ${isPaid ? 'paid' : 'unpaid'}">${isPaid ? 'Lunas' : (order.status_pembayaran || 'Belum Bayar')}</span>
+        </div>
+
+        <div class="pos-card-items">
+          ${itemsHtml || '<div style="font-size:0.82rem;color:var(--text-muted);">Detail item tidak tersedia.</div>'}
+        </div>
+
+        <div class="pos-card-footer">
+          <span class="pos-total-amount">${formatRupiah(totalHarga)}</span>
+          ${footerRightHtml}
         </div>
       </div>`;
   }).join('');
