@@ -75,62 +75,170 @@ Keluar ke: Halaman monitoring pesanan, kategori, atau menu.
     <!-- Topbar -->
     <div class="admin-topbar">
       <div>
-        <div class="admin-topbar-title">Dashboard</div>
-        <div class="admin-topbar-sub" id="greetingText">Selamat datang, Admin</div>
+        <div class="admin-topbar-title" id="greetingText">Selamat datang, Admin</div>
+        <div class="admin-topbar-sub" id="dateText">Ringkasan performa kedai Uncle Jo</div>
       </div>
-      <div style="display:flex;align-items:center;padding-right:12px;">
-        <span style="font-size:0.82rem;color:var(--text-muted);" id="dateText"></span>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button onclick="loadDashboard()" class="btn btn-secondary btn-sm" style="width:auto;display:inline-flex;align-items:center;gap:6px;border-radius:10px;">
+          <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> Perbarui
+        </button>
+        <a href="orders.html" class="btn btn-primary btn-sm" style="width:auto;display:inline-flex;align-items:center;gap:6px;border-radius:10px;">
+          <i data-lucide="clipboard-list" style="width:14px;height:14px;"></i> Antrean Pesanan
+        </a>
       </div>
     </div>
 
     <!-- Page Content -->
     <div class="admin-page admin-page-with-bottom">
 
+      <!-- 3 Kartu KPI Gaya Merivo (dengan Mini Dot-Matrix Sparkline) -->
+      <div class="merivo-kpi-grid">
+        <a href="orders.html" class="merivo-kpi-card">
+          <div class="merivo-kpi-head">
+            <div class="merivo-kpi-title-wrap">
+              <span class="merivo-kpi-icon coffee"><i data-lucide="shopping-bag" style="width:16px;height:16px;"></i></span>
+              <span class="merivo-kpi-title">Pesanan Minggu Ini</span>
+            </div>
+            <i data-lucide="arrow-up-right" class="merivo-kpi-arrow" style="width:16px;height:16px;"></i>
+          </div>
+          <div class="merivo-kpi-body">
+            <div>
+              <div class="merivo-kpi-num" id="statMingguIni">—</div>
+              <div class="merivo-kpi-delta" id="deltaMingguIni">Total 7 hari terakhir</div>
+            </div>
+          </div>
+        </a>
 
-      <!-- Stats Grid -->
-      <div class="section-label" style="margin-top:0;">Statistik Hari Ini</div>
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-icon stat-icon-green">
-            <i data-lucide="utensils" style="width:22px;height:22px;"></i>
+        <a href="orders.html" class="merivo-kpi-card">
+          <div class="merivo-kpi-head">
+            <div class="merivo-kpi-title-wrap">
+              <span class="merivo-kpi-icon amber"><i data-lucide="flame" style="width:16px;height:16px;"></i></span>
+              <span class="merivo-kpi-title">Sedang Diproses</span>
+            </div>
+            <i data-lucide="arrow-up-right" class="merivo-kpi-arrow" style="width:16px;height:16px;"></i>
           </div>
-          <div>
-            <div class="stat-label">Total Menu</div>
-            <div class="stat-value" id="statMenu">—</div>
+          <div class="merivo-kpi-body">
+            <div>
+              <div class="merivo-kpi-num" id="statDiproses">—</div>
+              <div class="merivo-kpi-delta" id="deltaDiproses">Antrean aktif saat ini</div>
+            </div>
+          </div>
+        </a>
+
+        <a href="orders.html?filter=belum-bayar" class="merivo-kpi-card">
+          <div class="merivo-kpi-head">
+            <div class="merivo-kpi-title-wrap">
+              <span class="merivo-kpi-icon blue"><i data-lucide="wallet" style="width:16px;height:16px;"></i></span>
+              <span class="merivo-kpi-title">Belum Bayar</span>
+            </div>
+            <i data-lucide="arrow-up-right" class="merivo-kpi-arrow" style="width:16px;height:16px;"></i>
+          </div>
+          <div class="merivo-kpi-body">
+            <div>
+              <div class="merivo-kpi-num" id="statBelumBayar">—</div>
+              <div class="merivo-kpi-delta" id="deltaBelumBayar">Menunggu pelunasan</div>
+            </div>
+          </div>
+        </a>
+      </div>
+
+      <!-- Baris Tengah: Grafik Dot-Matrix Performa Omset + Menu Terlaris -->
+      <div class="merivo-mid-grid">
+        <!-- Kiri: Performa Omset -->
+        <div class="merivo-card">
+          <div class="merivo-card-header">
+            <div class="merivo-card-title">Performa Omset</div>
+            <div class="merivo-controls">
+              <span class="merivo-target-pill" id="omsetSummaryPill">Lunas: 0 pesanan</span>
+              <div class="custom-dropdown" id="omsetPeriodDropdown">
+                <button type="button" class="custom-dropdown-trigger" onclick="togglePeriodDropdown(event)">
+                  <i data-lucide="calendar" style="width:14px;height:14px;color:var(--coffee-600);"></i>
+                  <span id="omsetPeriodLabel">7 Hari Terakhir</span>
+                  <i data-lucide="chevron-down" class="custom-dropdown-chevron" style="width:14px;height:14px;"></i>
+                </button>
+                <div class="custom-dropdown-menu" role="menu">
+                  <button type="button" class="custom-dropdown-item" data-period="today" onclick="selectOmsetPeriod('today', 'Hari Ini')">
+                    <span>Hari Ini</span>
+                    <i data-lucide="check" class="custom-dropdown-check" style="width:14px;height:14px;"></i>
+                  </button>
+                  <button type="button" class="custom-dropdown-item active" data-period="7d" onclick="selectOmsetPeriod('7d', '7 Hari Terakhir')">
+                    <span>7 Hari Terakhir</span>
+                    <i data-lucide="check" class="custom-dropdown-check" style="width:14px;height:14px;"></i>
+                  </button>
+                  <button type="button" class="custom-dropdown-item" data-period="30d" onclick="selectOmsetPeriod('30d', '30 Hari Terakhir')">
+                    <span>30 Hari Terakhir</span>
+                    <i data-lucide="check" class="custom-dropdown-check" style="width:14px;height:14px;"></i>
+                  </button>
+                  <button type="button" class="custom-dropdown-item" data-period="6m" onclick="selectOmsetPeriod('6m', '6 Bulan Terakhir')">
+                    <span>6 Bulan Terakhir</span>
+                    <i data-lucide="check" class="custom-dropdown-check" style="width:14px;height:14px;"></i>
+                  </button>
+                  <button type="button" class="custom-dropdown-item" data-period="12m" onclick="selectOmsetPeriod('12m', '1 Tahun (12 Bulan)')">
+                    <span>1 Tahun (12 Bulan)</span>
+                    <i data-lucide="check" class="custom-dropdown-check" style="width:14px;height:14px;"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="merivo-rev-row">
+            <div class="merivo-rev-left">
+              <div class="merivo-rev-amount" id="omsetMainVal">Rp 0</div>
+              <div class="merivo-kpi-delta" id="omsetDeltaVal" style="margin-top:0;">—</div>
+            </div>
+            <div class="merivo-legend">
+              <span class="merivo-legend-item"><span class="merivo-legend-dot" style="background:#5c3a1e;"></span> Tunai</span>
+              <span class="merivo-legend-item"><span class="merivo-legend-dot" style="background:#16a34a;"></span> Non-Tunai</span>
+            </div>
+          </div>
+
+          <div class="area-chart-wrap" id="omsetAreaChart">
+            <!-- Smooth Area SVG Chart dirender dinamis -->
           </div>
         </div>
-        <div class="stat-card">
-          <div class="stat-icon stat-icon-blue">
-            <i data-lucide="shopping-bag" style="width:22px;height:22px;"></i>
+
+        <!-- Kanan: Donut Chart Interaktif Menu Terlaris -->
+        <div class="merivo-card">
+          <div class="merivo-card-header">
+            <div class="merivo-card-title">Menu Terlaris</div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="merivo-target-pill" id="donutPeriodTag" style="padding:3px 9px;font-size:0.7rem;">7 Hari</span>
+              <a href="menu.html" style="color:var(--text-muted);display:inline-flex;" title="Kelola Menu">
+                <i data-lucide="arrow-up-right" style="width:16px;height:16px;"></i>
+              </a>
+            </div>
           </div>
-          <div>
-            <div class="stat-label">Pesanan Hari Ini</div>
-            <div class="stat-value" id="statHariIni">—</div>
+
+          <div id="topMenuContainer" class="donut-panel-body">
+            <div style="font-size:0.82rem;color:var(--text-muted);text-align:center;padding:24px 0;">Memuat grafik menu...</div>
           </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon stat-icon-amber">
-            <i data-lucide="flame" style="width:22px;height:22px;"></i>
-          </div>
-          <div>
-            <div class="stat-label">Diproses</div>
-            <div class="stat-value" id="statDiproses">—</div>
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon stat-icon-green">
-            <i data-lucide="circle-check" style="width:22px;height:22px;"></i>
-          </div>
-          <div>
-            <div class="stat-label">Diterima</div>
-            <div class="stat-value" id="statDiterima">—</div>
+
+          <div class="top-menu-footer-stats">
+            <div>
+              <div class="tm-stat-val" id="statMenuTotal">—</div>
+              <div class="tm-stat-lbl">Total Menu</div>
+            </div>
+            <div>
+              <div class="tm-stat-val" id="statTunaiPct">0%</div>
+              <div class="tm-stat-lbl">Tunai</div>
+            </div>
+            <div>
+              <div class="tm-stat-val" id="statNonTunaiPct">0%</div>
+              <div class="tm-stat-lbl">Non-Tunai</div>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Pesanan Terbaru -->
-      <div class="section-label">Pesanan Terbaru</div>
-      <div class="card">
+      <!-- Baris Bawah: Tabel Pesanan Terbaru -->
+      <div class="merivo-card">
+        <div class="merivo-card-header" style="margin-bottom:8px;">
+          <div class="merivo-card-title">Pesanan Terbaru</div>
+          <a href="orders.html" style="font-size:0.8rem;font-weight:500;color:var(--coffee-700);text-decoration:none;display:inline-flex;align-items:center;gap:4px;">
+            Lihat semua <i data-lucide="chevron-right" style="width:15px;height:15px;"></i>
+          </a>
+        </div>
         <div id="recentOrdersContainer">
           <div style="text-align:center;padding:var(--space-8);color:var(--text-muted);">
             <i data-lucide="loader-circle" style="width:24px;height:24px;margin:0 auto var(--space-3) auto;display:block;"></i>
