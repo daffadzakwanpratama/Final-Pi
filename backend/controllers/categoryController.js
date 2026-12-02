@@ -26,20 +26,21 @@ async function getAllCategories(req, res) {
 
 // POST /api/categories
 async function createCategory(req, res) {
-  const { nama } = req.body;
+  const { nama, icon } = req.body;
   if (!nama || !nama.trim()) {
     return res.status(400).json({ pesan: 'Nama kategori tidak boleh kosong.' });
   }
 
   const categoryName = nama.trim();
+  const categoryIcon = (icon || 'tag').trim();
   const checkCat = await db.query('SELECT id FROM categories WHERE nama = $1', [categoryName]);
   if (checkCat.rows.length > 0) {
     return res.status(400).json({ pesan: 'Nama kategori sudah terdaftar.' });
   }
 
   const resInsert = await db.query(
-    'INSERT INTO categories (nama) VALUES ($1) RETURNING *',
-    [categoryName]
+    'INSERT INTO categories (nama, icon) VALUES ($1, $2) RETURNING *',
+    [categoryName, categoryIcon]
   );
 
   res.status(201).json({
@@ -51,13 +52,14 @@ async function createCategory(req, res) {
 // PUT /api/categories/:id
 async function updateCategory(req, res) {
   const { id } = req.params;
-  const { nama } = req.body;
+  const { nama, icon } = req.body;
 
   if (!nama || !nama.trim()) {
     return res.status(400).json({ pesan: 'Nama kategori tidak boleh kosong.' });
   }
 
   const categoryName = nama.trim();
+  const categoryIcon = (icon || 'tag').trim();
 
   // Memeriksa apakah nama baru sudah dipakai oleh kategori lain
   const checkDuplicate = await db.query(
@@ -68,29 +70,62 @@ async function updateCategory(req, res) {
     return res.status(400).json({ pesan: 'Nama kategori sudah digunakan.' });
   }
 
-  const resUpdate = await db.query(
-    'UPDATE categories SET nama = $1 WHERE id = $2 RETURNING *',
-    [categoryName, id]
-  );
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
 
-  if (resUpdate.rows.length === 0) {
-    return res.status(404).json({ pesan: 'Kategori tidak ditemukan.' });
+    const oldCatRes = await client.query('SELECT nama FROM categories WHERE id = $1', [id]);
+    if (oldCatRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ pesan: 'Kategori tidak ditemukan.' });
+    }
+    const oldName = oldCatRes.rows[0].nama;
+
+    const resUpdate = await client.query(
+      'UPDATE categories SET nama = $1, icon = $2 WHERE id = $3 RETURNING *',
+      [categoryName, categoryIcon, id]
+    );
+
+    // Sinkronkan nama kategori di tabel menu agar relasi tidak terputus saat rename
+    if (oldName !== categoryName) {
+      await client.query('UPDATE menu SET kategori = $1 WHERE kategori = $2', [categoryName, oldName]);
+    }
+
+    await client.query('COMMIT');
+    res.json({
+      pesan: 'Kategori berhasil diperbarui.',
+      category: resUpdate.rows[0]
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
   }
-
-  res.json({
-    pesan: 'Kategori berhasil diperbarui.',
-    category: resUpdate.rows[0]
-  });
 }
 
 // DELETE /api/categories/:id
 async function deleteCategory(req, res) {
   const { id } = req.params;
-  const resDelete = await db.query('DELETE FROM categories WHERE id = $1 RETURNING id', [id]);
-  if (resDelete.rows.length === 0) {
+
+  // Pastikan kategori ada terlebih dahulu
+  const catRes = await db.query('SELECT id, nama FROM categories WHERE id = $1', [id]);
+  if (catRes.rows.length === 0) {
     return res.status(404).json({ pesan: 'Kategori tidak ditemukan.' });
   }
 
+  const categoryName = catRes.rows[0].nama;
+
+  // Cegah penghapusan jika kategori masih digunakan oleh menu
+  const menuCheck = await db.query('SELECT COUNT(*)::INT AS total FROM menu WHERE kategori = $1', [categoryName]);
+  const totalMenu = menuCheck.rows[0].total;
+  if (totalMenu > 0) {
+    return res.status(400).json({
+      pesan: `Kategori "${categoryName}" tidak dapat dihapus karena masih digunakan oleh ${totalMenu} menu. Hapus atau pindahkan menunya terlebih dahulu.`
+    });
+  }
+
+  await db.query('DELETE FROM categories WHERE id = $1', [id]);
   res.json({ pesan: 'Kategori berhasil dihapus.' });
 }
 

@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS users (
 -- 2. Tabel Kategori Dinamis
 CREATE TABLE IF NOT EXISTS categories (
     id SERIAL PRIMARY KEY,
-    nama VARCHAR(50) UNIQUE NOT NULL
+    nama VARCHAR(50) UNIQUE NOT NULL,
+    icon VARCHAR(40) DEFAULT 'tag'
 );
 
 -- Seed kategori default

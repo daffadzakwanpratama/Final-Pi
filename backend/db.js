@@ -71,9 +71,11 @@ async function inisialisasiDatabase() {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS categories (
         id SERIAL PRIMARY KEY,
-        nama VARCHAR(50) UNIQUE NOT NULL
+        nama VARCHAR(50) UNIQUE NOT NULL,
+        icon VARCHAR(40) DEFAULT 'tag'
       )
     `);
+    await pool.query("ALTER TABLE categories ADD COLUMN IF NOT EXISTS icon VARCHAR(40) DEFAULT 'tag'");
 
     // 4. Seed data kategori default
     await pool.query("INSERT INTO categories (nama) VALUES ('Minuman'), ('Makanan'), ('Snack') ON CONFLICT DO NOTHING");
