@@ -41,13 +41,14 @@ lucide.createIcons();
  * Menentukan ikon Lucide yang cocok berdasarkan nama kategori
  * @param {string} name 
  */
-function getCategoryIcon(name) {
+function getCategoryIcon(name, savedIcon) {
+  if (savedIcon && savedIcon !== 'tag') return savedIcon;
   const n = name.toLowerCase();
   if (n.includes('semua')) return 'sparkles';
   if (n.includes('minum') || n.includes('drink') || n.includes('kopi') || n.includes('coffee') || n.includes('tea') || n.includes('susu')) return 'coffee';
   if (n.includes('makan') || n.includes('food') || n.includes('rice') || n.includes('mie') || n.includes('daging')) return 'utensils';
   if (n.includes('cemil') || n.includes('snack') || n.includes('kue') || n.includes('roti') || n.includes('cookie') || n.includes('goreng')) return 'cookie';
-  return 'tag';
+  return savedIcon || 'tag';
 }
 
 /**
@@ -74,7 +75,7 @@ function renderCategoryChips() {
   `;
 
   chipsHtml += listCategories.map(cat => {
-    const iconName = getCategoryIcon(cat.nama);
+    const iconName = getCategoryIcon(cat.nama, cat.icon);
     const isActive = kategoriAktif === cat.nama;
     return `
       <button class="category-chip ${isActive ? 'active' : ''}" onclick="filterKategori('${cat.nama}', this)">
@@ -180,7 +181,7 @@ function renderMenu() {
         html += `
           <div class="category-divider" style="grid-column: 1 / -1; ${marginTop} margin-bottom: var(--space-4);">
             <div style="display: flex; align-items: center; gap: 12px;">
-              <i data-lucide="${getCategoryIcon(cat.nama)}" style="width: 18px; height: 18px; color: var(--coffee-700);"></i>
+              <i data-lucide="${getCategoryIcon(cat.nama, cat.icon)}" style="width: 18px; height: 18px; color: var(--coffee-700);"></i>
               <h3 style="font-family: 'Times New Roman', Times, Baskerville, Georgia, serif; font-size: 1.35rem; font-weight: 700; color: var(--text-primary); text-transform: capitalize; margin: 0;">${cat.nama}</h3>
               <div style="flex: 1; height: 1px; background: var(--border);"></div>
             </div>
@@ -245,6 +246,20 @@ function filterKategori(kat, el) {
   renderMenu();
 }
 
+let modalQty = 1;
+let modalUnitPrice = 0;
+
+function updateModalTotal() {
+  document.getElementById('modalQtyVal').textContent = modalQty;
+  document.getElementById('btnQtyMinus').disabled = modalQty <= 1;
+  document.getElementById('modalCtaTotal').textContent = formatRupiah(modalUnitPrice * modalQty);
+}
+
+function changeModalQty(delta) {
+  modalQty = Math.max(1, modalQty + delta);
+  updateModalTotal();
+}
+
 /**
  * 8. Membuka modal detail menu
  */
@@ -252,14 +267,31 @@ function openModal(id) {
   const m = listMenu.find(x => x.id === id);
   if (!m) return;
 
-  document.getElementById('modalImg').src = m.gambar || 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=400';
+  modalQty = 1;
+
+  document.getElementById('modalImg').src = m.gambar || 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=600';
+  document.getElementById('modalImg').alt = m.nama;
   document.getElementById('modalNama').textContent = m.nama;
   document.getElementById('modalKategori').textContent = m.kategori;
-  document.getElementById('modalDeskripsi').textContent = m.deskripsi || 'Tidak ada deskripsi untuk menu ini.';
+
+  const favTag = document.getElementById('modalFavTag');
+  if (favTag) favTag.style.display = m.is_favorit ? 'inline-flex' : 'none';
+
+  const descEl = document.getElementById('modalDeskripsi');
+  const descText = (m.deskripsi || '').trim();
+  if (descText) {
+    descEl.textContent = descText;
+    descEl.style.display = 'block';
+  } else {
+    descEl.textContent = '';
+    descEl.style.display = 'none';
+  }
 
   const vSec = document.getElementById('variantSection');
   if (m.is_hot_ice) {
     vSec.style.display = 'block';
+    document.getElementById('priceHot').textContent = formatRupiah(m.harga_hot);
+    document.getElementById('priceIce').textContent = formatRupiah(m.harga_ice);
 
     document.getElementById('optHot').onclick = () => selectVariant('Hot', id);
     document.getElementById('optIce').onclick = () => selectVariant('Ice', id);
@@ -267,32 +299,31 @@ function openModal(id) {
     selectVariant('Ice', id);
   } else {
     vSec.style.display = 'none';
+    modalUnitPrice = m.harga;
     document.getElementById('modalHarga').textContent = formatRupiah(m.harga);
+    updateModalTotal();
   }
 
-  document.getElementById('btnAddToCart').onclick = () => addToCart(id, false);
+  document.getElementById('btnAddToCart').onclick = () => addToCart(id, false, modalQty);
   document.getElementById('detailModal').classList.add('show');
+  if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
 /**
  * 9. Mengatur varian Hot/Ice pada modal
  */
 function selectVariant(val, menuId) {
-  document.querySelectorAll('.variant-opt').forEach(el => {
-    el.style.borderColor = 'var(--border)';
-    el.style.background = 'var(--surface-white)';
-    el.style.color = 'var(--text-secondary)';
-  });
+  document.querySelectorAll('.variant-opt').forEach(el => el.classList.remove('active'));
   const selected = document.getElementById(val === 'Hot' ? 'optHot' : 'optIce');
-  selected.style.borderColor = 'var(--primary)';
-  selected.style.background = 'var(--primary-light)';
-  selected.style.color = 'var(--primary)';
+  selected.classList.add('active');
   selected.querySelector('input').checked = true;
 
   const m = listMenu.find(x => x.id === menuId);
   if (m) {
     const hargaVarian = val === 'Hot' ? m.harga_hot : m.harga_ice;
+    modalUnitPrice = hargaVarian;
     document.getElementById('modalHarga').textContent = formatRupiah(hargaVarian);
+    updateModalTotal();
   }
 }
 
@@ -306,7 +337,7 @@ function closeModal() {
 /**
  * 11. Menambahkan barang ke keranjang di LocalStorage
  */
-function addToCart(id, checkVarian = false) {
+function addToCart(id, checkVarian = false, qty = 1) {
   const m = listMenu.find(x => x.id === id);
   if (!m) return;
 
@@ -328,16 +359,16 @@ function addToCart(id, checkVarian = false) {
 
   let cart = JSON.parse(localStorage.getItem('cart')) || [];
   const idx = cart.findIndex(c => c.id === id && c.varian === selectedVarian);
-  
+
   if (idx > -1) {
-    cart[idx].qty++;
+    cart[idx].qty += qty;
   } else {
     cart.push({
       id: m.id,
       nama: m.nama,
       harga: finalHarga,
       gambar: m.gambar,
-      qty: 1,
+      qty: qty,
       varian: selectedVarian
     });
   }
@@ -347,7 +378,8 @@ function addToCart(id, checkVarian = false) {
   closeModal();
 
   const vSuffix = selectedVarian ? ` (${selectedVarian})` : '';
-  showToast(`"${m.nama}${vSuffix}" dimasukkan ke keranjang`, 'success');
+  const qtyPrefix = qty > 1 ? `${qty}x ` : '';
+  showToast(`${qtyPrefix}"${m.nama}${vSuffix}" dimasukkan ke keranjang`, 'success');
 }
 
 /**

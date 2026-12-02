@@ -70,47 +70,64 @@ Keluar ke: Mengalihkan pelanggan ke halaman keranjang belanja (cart.html).
 
   <!-- Modal Detail Menu -->
   <div class="modal-overlay" id="detailModal">
-    <div class="modal-box" style="position:relative;">
-      <img id="modalImg" class="modal-img" src="" alt="">
-      <button class="modal-close-btn" onclick="closeModal()">
-        <i data-lucide="x" style="width:16px;height:16px;"></i>
-      </button>
+    <div class="modal-box">
+      <div class="modal-hero">
+        <img id="modalImg" class="modal-img" src="" alt="">
+        <span id="modalFavTag" class="modal-fav-tag" style="display:none;">
+          <i data-lucide="star" style="width:12px;height:12px;fill:currentColor;"></i>
+          Favorit
+        </span>
+        <button class="modal-close-btn" type="button" onclick="closeModal()" aria-label="Tutup">
+          <i data-lucide="x" style="width:17px;height:17px;"></i>
+        </button>
+      </div>
+
       <div class="modal-body">
-        <span id="modalKategori" class="badge"
-          style="background:var(--surface-beige);color:var(--coffee-600);border-color:var(--border);margin-bottom:var(--space-3);"></span>
-        <div style="font-size:1.3rem;font-weight:800;color:var(--text-primary);margin-bottom:4px;" id="modalNama">-
-        </div>
-        <div style="font-size:1.1rem;font-weight:700;color:var(--coffee-600);margin-bottom:var(--space-4);"
-          id="modalHarga">-</div>
+        <span id="modalKategori" class="modal-category-pill"></span>
+        <h3 class="modal-title" id="modalNama">-</h3>
+        <div class="modal-price" id="modalHarga">-</div>
 
         <!-- Deskripsi Menu -->
-        <div id="modalDeskripsi"
-          style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:var(--space-5);line-height:1.5;">-</div>
+        <p id="modalDeskripsi" class="modal-desc"></p>
 
         <!-- Varian Section -->
-        <div id="variantSection" style="margin-bottom:var(--space-5);display:none;">
-          <div
-            style="font-size:0.75rem;font-weight:700;color:var(--text-secondary);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.5px;">
-            Pilih Varian</div>
-          <div style="display:flex;gap:var(--space-2);">
-            <label
-              style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;border-radius:var(--radius-md);border:1.5px solid var(--border);cursor:pointer;font-weight:600;font-size:0.85rem;transition:var(--transition);"
-              class="variant-opt" id="optHot" onclick="selectVariant('Hot')">
-              <input type="radio" name="variantOpt" value="Hot" style="display:none;">
-              <i data-lucide="flame" style="width:14px;height:14px;color:#dc2626;"></i> Hot
+        <div id="variantSection" class="modal-variant-section" style="display:none;">
+          <div class="modal-variant-label">Pilih Penyajian</div>
+          <div class="modal-variant-grid">
+            <label class="variant-opt" id="optHot" onclick="selectVariant('Hot')">
+              <input type="radio" name="variantOpt" value="Hot">
+              <span class="variant-opt-top">
+                <i data-lucide="flame" style="width:14px;height:14px;color:#c2410c;"></i>
+                <span>Hot</span>
+              </span>
+              <span class="variant-opt-price" id="priceHot">-</span>
             </label>
-            <label
-              style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;border-radius:var(--radius-md);border:1.5px solid var(--border);cursor:pointer;font-weight:600;font-size:0.85rem;transition:var(--transition);"
-              class="variant-opt" id="optIce" onclick="selectVariant('Ice')">
-              <input type="radio" name="variantOpt" value="Ice" style="display:none;">
-              <i data-lucide="snowflake" style="width:14px;height:14px;color:#2563eb;"></i> Ice
+            <label class="variant-opt" id="optIce" onclick="selectVariant('Ice')">
+              <input type="radio" name="variantOpt" value="Ice">
+              <span class="variant-opt-top">
+                <i data-lucide="snowflake" style="width:14px;height:14px;color:#0369a1;"></i>
+                <span>Ice</span>
+              </span>
+              <span class="variant-opt-price" id="priceIce">-</span>
             </label>
           </div>
         </div>
+      </div>
 
-        <button class="btn btn-primary btn-full btn-lg" id="btnAddToCart">
-          <i data-lucide="plus" style="width:18px;height:18px;"></i>
-          Tambah ke Keranjang
+      <div class="modal-footer">
+        <div class="modal-qty" aria-label="Jumlah pesanan">
+          <button type="button" class="modal-qty-btn" id="btnQtyMinus" onclick="changeModalQty(-1)" aria-label="Kurangi jumlah">
+            <i data-lucide="minus" style="width:15px;height:15px;"></i>
+          </button>
+          <span class="modal-qty-val" id="modalQtyVal">1</span>
+          <button type="button" class="modal-qty-btn" id="btnQtyPlus" onclick="changeModalQty(1)" aria-label="Tambah jumlah">
+            <i data-lucide="plus" style="width:15px;height:15px;"></i>
+          </button>
+        </div>
+
+        <button type="button" class="modal-cta-btn" id="btnAddToCart">
+          <span>Tambah</span>
+          <span class="modal-cta-total" id="modalCtaTotal">-</span>
         </button>
       </div>
     </div>
