@@ -4,8 +4,9 @@ HALAMAN PELACAKAN STATUS PESANAN PELANGGAN (frontend/status.html)
 ==============================================================================
 
 TUJUAN & FUNGSI FILE:
-1. Menyajikan progres pembuatan menu makanan secara real-time.
+1. Menyajikan progres pembuatan menu makanan secara real-time (Live Tracker).
 2. Memungkinkan bayar ulang online jika status transaksi belum sukses.
+3. Menampilkan struk digital ringkas menyatu tanpa duplikasi informasi.
 
 ALUR KERJA (DATA FLOW):
 Masuk dari: Penyelesaian pemesanan di checkout.html (?id=ID_PESANAN).
@@ -24,125 +25,156 @@ Keluar ke: Kembali ke menu.html setelah transaksi selesai atau untuk memesan lag
   <script type="text/javascript" src="https://app.sandbox.midtrans.com/snap/snap.js" data-client-key="Mid-client-VIorNTLVjrfWltP_"></script>
 </head>
 
-<body class="page-wrapper">
+<body class="page-wrapper status-page">
 
   <!-- Navbar -->
-  <header class="navbar">
+  <header class="navbar status-navbar">
     <div class="navbar-inner">
-      <a href="menu.html" class="navbar-brand">
-        Status Pesanan
+      <a href="menu.html" class="status-nav-back">
+        <span class="status-nav-back-icon">
+          <i data-lucide="chevron-left" style="width:18px;height:18px;"></i>
+        </span>
+        <span>Status Pesanan</span>
       </a>
-      <a href="menu.html" class="btn btn-secondary btn-sm" style="width:auto;">
-        <i data-lucide="plus" style="width:14px;height:14px;"></i> Pesan Lagi
+      <a href="menu.html" class="status-nav-cta">
+        <i data-lucide="plus" style="width:14px;height:14px;"></i>
+        <span>Pesan Lagi</span>
       </a>
     </div>
   </header>
 
-  <main class="page-content container">
+  <main class="page-content container status-container">
 
     <!-- Switcher Multi-Pesanan (Tampil otomatis jika pelanggan punya >1 pesanan aktif) -->
-    <div id="multiOrderSwitcher" style="display:none;margin-bottom:var(--space-3);overflow-x:auto;padding-bottom:4px;">
-      <div id="multiOrderTabs" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"></div>
+    <div id="multiOrderSwitcher" class="status-switcher" style="display:none;">
+      <div id="multiOrderTabs" class="status-switcher-tabs"></div>
     </div>
 
-    <!-- Header Pesanan -->
-    <div style="text-align:center;padding:var(--space-5) 0 var(--space-4) 0;">
-      <div
-        style="font-size:0.8rem;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:var(--text-muted);margin-bottom:var(--space-2);">
-        Nomor Pesanan</div>
-      <div id="orderIdText" style="font-size:2rem;font-weight:800;color:var(--coffee-800);">#—</div>
-      <div id="waktuText" style="font-size:0.82rem;color:var(--text-muted);margin-top:4px;"></div>
-    </div>
+    <!-- HERO STATUS CARD (Live Tracker) -->
+    <section class="status-hero-card" id="statusHeroCard">
+      <!-- Baris Atas: Nomor Pesanan & Meja + Live Indicator -->
+      <div class="status-hero-top">
+        <div class="status-order-ref">
+          <span class="status-order-id" id="orderIdText">#—</span>
+          <span class="status-order-dot">•</span>
+          <span class="status-meja-pill" id="mejaBadge">Meja —</span>
+        </div>
+        <div class="status-live-pill" id="statusLivePill">
+          <span class="status-live-dot"></span>
+          <span id="statusLiveText">Memuat</span>
+        </div>
+      </div>
 
-    <!-- Alert Status -->
-    <div id="statusAlertBox"
-      style="padding:var(--space-4);border-radius:var(--radius-lg);border:1px solid var(--border);text-align:center;font-weight:500;font-size:0.9rem;margin-bottom:var(--space-4);">
-      Menghubungkan ke server...
-    </div>
+      <!-- Fokus Utama: Ikon + Judul Status + Subteks -->
+      <div class="status-hero-main">
+        <div class="status-icon-ring" id="statusIconRing">
+          <i data-lucide="loader-circle" style="width:26px;height:26px;"></i>
+        </div>
+        <h1 class="status-hero-title" id="statusHeroTitle">Memuat status pesanan...</h1>
+        <p class="status-hero-sub" id="statusHeroSub">Menghubungkan ke dapur dan kasir Uncle Jo.</p>
+      </div>
+
+      <!-- Progress Bar 3 Langkah Horizontal -->
+      <div class="status-stepper" aria-label="Progres Pesanan">
+        <div class="status-step-item" id="stepPayment">
+          <div class="status-step-node">
+            <i data-lucide="wallet" style="width:14px;height:14px;"></i>
+          </div>
+          <span class="status-step-label">Pembayaran</span>
+        </div>
+
+        <div class="status-step-line" id="linePayToProc"></div>
+
+        <div class="status-step-item" id="stepProcess">
+          <div class="status-step-node">
+            <i data-lucide="coffee" style="width:14px;height:14px;"></i>
+          </div>
+          <span class="status-step-label">Diproses</span>
+        </div>
+
+        <div class="status-step-line" id="lineProcToDone"></div>
+
+        <div class="status-step-item" id="stepDone">
+          <div class="status-step-node">
+            <i data-lucide="check" style="width:14px;height:14px;"></i>
+          </div>
+          <span class="status-step-label">Diterima</span>
+        </div>
+      </div>
+
+      <!-- Aksi Pembayaran Online (muncul menonjol di Hero Card saat Non-Tunai Belum Bayar / Gagal) -->
+      <div id="btnBayarUlangContainer" class="status-pay-actions" style="display:none;">
+        <button id="btnBayarUlang" type="button" class="status-pay-btn-primary">
+          <i data-lucide="wallet" style="width:16px;height:16px;"></i>
+          <span>Bayar Sekarang (Online)</span>
+        </button>
+        <button id="btnCekPembayaran" type="button" class="status-pay-btn-secondary">
+          <i data-lucide="refresh-cw" style="width:15px;height:15px;"></i>
+          <span>Cek Status Pembayaran</span>
+        </button>
+      </div>
+
+      <!-- Pengingat Pembayaran Tunai (muncul halus jika Tunai & Belum Bayar) -->
+      <div id="tunaiReminderBox" class="status-tunai-note" style="display:none;">
+        <i data-lucide="banknote" style="width:16px;height:16px;flex-shrink:0;"></i>
+        <span id="tunaiReminderText">Silakan lakukan pembayaran tunai di kasir dengan menyebutkan nomor pesanan Anda.</span>
+      </div>
+    </section>
+
+    <!-- KARTU STRUK DIGITAL MENYATU -->
+    <section class="receipt-card">
+      <div class="receipt-header">
+        <div class="receipt-header-title">
+          <i data-lucide="receipt-text" style="width:16px;height:16px;color:var(--coffee-600);"></i>
+          <span>Rincian Pesanan</span>
+        </div>
+        <span class="receipt-item-count" id="detailJumlahItem">0 item</span>
+      </div>
+
+      <!-- Info Pemesan & Waktu (tampil 1x saja secara ringkas) -->
+      <div class="receipt-meta-bar">
+        <div class="receipt-meta-col">
+          <span class="receipt-meta-label">Pemesan</span>
+          <span class="receipt-meta-val" id="detailPemesan">—</span>
+        </div>
+        <div class="receipt-meta-col receipt-meta-right">
+          <span class="receipt-meta-label">Waktu Pesan</span>
+          <span class="receipt-meta-val" id="detailWaktu">—</span>
+        </div>
+      </div>
+
+      <!-- Daftar Item -->
+      <div id="orderItemsList" class="receipt-items"></div>
+
+      <!-- Footer Struk: Total + Metode & Status Pembayaran -->
+      <div class="receipt-footer">
+        <div class="receipt-total-row">
+          <span>Total Pembayaran</span>
+          <span class="receipt-total-val" id="totalHargaText">Rp 0</span>
+        </div>
+
+        <div class="receipt-pay-summary" id="pembayaranSummary" style="display:none;">
+          <div class="receipt-pay-row">
+            <span class="receipt-pay-label">Metode Pembayaran</span>
+            <span class="receipt-pay-val" id="metodePembayaranVal">—</span>
+          </div>
+          <div class="receipt-pay-row">
+            <span class="receipt-pay-label">Status Pembayaran</span>
+            <span id="statusPembayaranBadge" class="receipt-pay-badge">—</span>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- Countdown Masa Akses Status Pesanan (1 Jam setelah Diterima & Lunas) -->
-    <div id="orderCountdownBox"
-      style="display:none;align-items:center;justify-content:center;gap:8px;padding:10px 14px;border-radius:var(--radius-md);background:var(--surface-white);border:1px solid var(--status-ready-border);color:var(--text-secondary);font-size:0.82rem;margin-bottom:var(--space-5);box-shadow:var(--shadow-xs);">
-      <i data-lucide="timer" style="width:16px;height:16px;color:var(--status-ready-text);flex-shrink:0;"></i>
-      <span id="orderCountdownText">Akses pintasan status tersedia selama <strong id="orderCountdownVal" style="color:var(--status-ready-text);">60:00</strong></span>
-    </div>
-
-    <!-- Status Pembayaran -->
-    <div class="card mb-4" id="pembayaranCard" style="display:none; margin-bottom: var(--space-4);">
-      <div class="card-header" style="display:flex;align-items:center;gap:8px;">
-        <i data-lucide="credit-card" style="width:16px;height:16px;color:var(--coffee-500);"></i>
-        Informasi Pembayaran
-      </div>
-      <div class="card-body" style="display:flex; flex-direction:column; gap: var(--space-3); padding: var(--space-4);">
-        <div style="display:flex; justify-content:space-between; font-size:0.88rem;">
-          <span style="color:var(--text-muted);">Metode Pembayaran</span>
-          <span id="metodePembayaranVal" style="font-weight:600; color:var(--text-primary);">—</span>
-        </div>
-        <div style="display:flex; justify-content:space-between; font-size:0.88rem; align-items:center;">
-          <span style="color:var(--text-muted);">Status Pembayaran</span>
-          <span id="statusPembayaranBadge" class="badge" style="text-transform:none;">—</span>
-        </div>
-        <div id="btnBayarUlangContainer" style="display:none; margin-top:var(--space-2); flex-direction:column; gap:8px;">
-          <button id="btnBayarUlang" class="btn btn-primary btn-full btn-sm" style="display:flex; align-items:center; justify-content:center; gap:6px;">
-            <i data-lucide="wallet" style="width:16px; height:16px;"></i>
-            Bayar Sekarang (Online)
-          </button>
-          <button id="btnCekPembayaran" class="btn btn-secondary btn-full btn-sm" style="display:flex; align-items:center; justify-content:center; gap:6px;">
-            <i data-lucide="refresh-cw" style="width:15px; height:15px;"></i>
-            Cek Status Pembayaran
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Rincian Pesanan -->
-    <div class="card mb-4">
-      <div class="card-header" style="display:flex;align-items:center;gap:8px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <i data-lucide="receipt-text" style="width:16px;height:16px;color:var(--coffee-500);"></i>
-            Rincian Pesanan
-          </div>
-          <span class="badge badge-selesai" id="mejaBadge">Meja —</span>
-        </div>
-      </div>
-      <div class="card-body" style="padding: var(--space-4);">
-        <!-- Ringkasan Info Pesanan -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3);padding:var(--space-3);background:var(--surface-cream);border:1px solid var(--border);border-radius:var(--radius-md);margin-bottom:var(--space-4);font-size:0.82rem;">
-          <div>
-            <div style="color:var(--text-muted);font-size:0.72rem;margin-bottom:2px;">Pemesan</div>
-            <div id="detailPemesan" style="font-weight:600;color:var(--text-primary);">—</div>
-          </div>
-          <div style="text-align:right;">
-            <div style="color:var(--text-muted);font-size:0.72rem;margin-bottom:2px;">Status Pesanan</div>
-            <span id="detailStatusBadge" class="badge" style="text-transform:none;">—</span>
-          </div>
-          <div>
-            <div style="color:var(--text-muted);font-size:0.72rem;margin-bottom:2px;">Waktu Pesan</div>
-            <div id="detailWaktu" style="font-weight:500;color:var(--text-secondary);">—</div>
-          </div>
-          <div style="text-align:right;">
-            <div style="color:var(--text-muted);font-size:0.72rem;margin-bottom:2px;">Jumlah Item</div>
-            <div id="detailJumlahItem" style="font-weight:600;color:var(--text-primary);">0 item</div>
-          </div>
-        </div>
-
-        <!-- Daftar Menu yang Dipesan -->
-        <div id="orderItemsList" style="display:flex;flex-direction:column;gap:var(--space-3);">
-          <!-- Item pesanan -->
-        </div>
-
-        <!-- Total Pembayaran -->
-        <div style="border-top:1.5px dashed var(--border-strong);padding-top:var(--space-3);margin-top:var(--space-4);display:flex;justify-content:space-between;align-items:center;font-weight:700;color:var(--text-primary);">
-          <span>Total Pembayaran</span>
-          <span id="totalHargaText" style="font-size:1.1rem;color:var(--coffee-900);">Rp 0</span>
-        </div>
-      </div>
+    <div id="orderCountdownBox" class="status-countdown-bar" style="display:none;">
+      <i data-lucide="timer" style="width:15px;height:15px;color:#15803d;flex-shrink:0;"></i>
+      <span id="orderCountdownText">Pintasan status tersimpan selama <strong id="orderCountdownVal">60:00</strong></span>
     </div>
 
     <!-- Petunjuk Singkat -->
-    <p style="font-size:0.75rem;color:var(--text-muted);text-align:center;line-height:1.5;margin-top:var(--space-6);">
-      Halaman ini otomatis diperbarui setiap 10 detik.
+    <p class="status-footnote">
+      Halaman ini diperbarui otomatis setiap 10 detik.
     </p>
 
   </main>
