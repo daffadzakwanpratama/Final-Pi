@@ -1,0 +1,49 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # Jalan otomatis setiap 4 hari sekali pukul 02:00 UTC (09:00 WIB)
+    - cron: '0 2 */4 * *'
+  # Memungkinkan test manual langsung dari tab Actions di GitHub
+  workflow_dispatch:
+
+jobs:
+  ping-database:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install pg driver
+        run: npm install --no-save pg
+
+      - name: Ping Supabase PostgreSQL
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          node -e "
+            const { Client } = require('pg');
+            (async () => {
+              if (!process.env.DATABASE_URL) {
+                console.error('ERROR: Secret DATABASE_URL belum diatur di GitHub Repository Secrets.');
+                process.exit(1);
+              }
+              const client = new Client({
+                connectionString: process.env.DATABASE_URL,
+                ssl: { rejectUnauthorized: false }
+              });
+              try {
+                await client.connect();
+                const res = await client.query('SELECT NOW() AS server_time, (SELECT COUNT(*) FROM categories) AS total_categories');
+                console.log('Supabase aktif! Server time:', res.rows[0].server_time, '| Total categories:', res.rows[0].total_categories);
+              } finally {
+                await client.end();
+              }
+            })().catch(err => {
+              console.error('Gagal ping Supabase:', err.message);
+              process.exit(1);
+            });
+          "
