@@ -21,14 +21,65 @@ if (!token) {
 }
 
 let allCategories = [];
+let allMenus = [];
 let modalMode = 'add';
+let selectedCatIcon = 'coffee';
+
+// Perpustakaan ikon khusus kafe (Lucide Icons)
+const CAFE_ICONS = [
+  { id: 'coffee',         label: 'Kopi' },
+  { id: 'cup-soda',       label: 'Dingin' },
+  { id: 'utensils',       label: 'Makanan' },
+  { id: 'soup',           label: 'Kuah' },
+  { id: 'cookie',         label: 'Snack' },
+  { id: 'croissant',      label: 'Pastry' },
+  { id: 'cake-slice',     label: 'Dessert' },
+  { id: 'ice-cream-cone', label: 'Es Krim' },
+  { id: 'pizza',          label: 'Sharing' },
+  { id: 'flame',          label: 'Spesial' },
+  { id: 'sparkles',       label: 'Signature' },
+  { id: 'tag',            label: 'Lainnya' }
+];
+
+function getCategoryIcon(name, savedIcon) {
+  if (savedIcon && savedIcon !== 'tag') return savedIcon;
+  const n = (name || '').toLowerCase();
+  if (n.includes('minum') || n.includes('kopi') || n.includes('coffee') || n.includes('tea') || n.includes('susu') || n.includes('drink')) return 'coffee';
+  if (n.includes('makan') || n.includes('food') || n.includes('rice') || n.includes('mie') || n.includes('nasi')) return 'utensils';
+  if (n.includes('snack') || n.includes('cemil') || n.includes('kue') || n.includes('roti') || n.includes('cookie')) return 'cookie';
+  return savedIcon || 'tag';
+}
+
+function renderIconPicker() {
+  const picker = document.getElementById('catIconPicker');
+  if (!picker) return;
+  picker.innerHTML = CAFE_ICONS.map(ic => `
+    <button type="button" class="cat-icon-opt ${selectedCatIcon === ic.id ? 'active' : ''}" onclick="selectCatIcon('${ic.id}')" title="${ic.label}">
+      <i data-lucide="${ic.id}" style="width:18px;height:18px;"></i>
+      <span>${ic.label}</span>
+    </button>
+  `).join('');
+  lucide.createIcons();
+}
+
+function selectCatIcon(iconId) {
+  selectedCatIcon = iconId;
+  const field = document.getElementById('catIconField');
+  if (field) field.value = iconId;
+  renderIconPicker();
+}
 
 /**
- * 2. Mengambil seluruh data kategori dari API backend
+ * 2. Mengambil seluruh data kategori & jumlah menu dari API backend
  */
 async function loadCategories() {
   try {
-    allCategories = await API.get('/api/categories');
+    const [cats, menus] = await Promise.all([
+      API.get('/api/categories'),
+      API.get('/api/menu').catch(() => [])
+    ]);
+    allCategories = cats;
+    allMenus = menus;
     renderCatTable();
   } catch (err) {
     showToast('Gagal mengambil daftar kategori: ' + err.message, 'error');
@@ -36,35 +87,50 @@ async function loadCategories() {
 }
 
 /**
- * 3. Merender tabel kategori
+ * 3. Merender grid kartu kategori
  */
 function renderCatTable() {
-  const tbody = document.getElementById('catTableBody');
+  const container = document.getElementById('catGridContainer');
+  if (!container) return;
+
   if (!allCategories.length) {
-    tbody.innerHTML = `<tr><td colspan="3" style="text-align:center;padding:var(--space-8);color:var(--text-muted);">
-      <i data-lucide="package-open" style="width:32px;height:32px;margin:0 auto var(--space-3) auto;display:block;"></i>
-      Belum ada kategori terdaftar. Tambahkan kategori baru.
-    </td></tr>`;
+    container.innerHTML = `
+      <div style="grid-column:1/-1;text-align:center;padding:var(--space-10);color:var(--text-muted);background:var(--surface-white);border:1px solid #e9e2d9;border-radius:14px;">
+        <i data-lucide="package-open" style="width:36px;height:36px;margin:0 auto var(--space-3) auto;display:block;"></i>
+        <div style="font-weight:600;color:var(--text-primary);margin-bottom:4px;">Belum ada kategori</div>
+        <div style="font-size:0.82rem;">Tambahkan kategori baru untuk mengelompokkan menu kedai.</div>
+      </div>`;
     lucide.createIcons();
     return;
   }
 
-  tbody.innerHTML = allCategories.map(cat => {
+  container.innerHTML = allCategories.map(cat => {
+    const iconName = getCategoryIcon(cat.nama, cat.icon);
+    const menuCount = allMenus.filter(m => m.kategori === cat.nama).length;
     return `
-      <tr>
-        <td style="color:var(--text-muted);font-size:0.82rem;">#${cat.id}</td>
-        <td style="font-weight:600;color:var(--text-primary);">${cat.nama}</td>
-        <td>
-          <div style="display:flex;gap:var(--space-2);">
-            <button onclick="editCatPrep(${cat.id})" class="btn btn-secondary btn-sm" style="width:auto;">
-              <i data-lucide="pencil" style="width:13px;height:13px;"></i> Edit
-            </button>
-            <button onclick="hapusCat(${cat.id}, '${cat.nama.replace(/'/g, "\\'")}')" class="btn btn-danger btn-sm" style="width:auto;">
-              <i data-lucide="trash-2" style="width:13px;height:13px;"></i> Hapus
-            </button>
+      <div class="admin-cat-card">
+        <div class="admin-cat-top">
+          <div class="admin-cat-icon">
+            <i data-lucide="${iconName}" style="width:20px;height:20px;"></i>
           </div>
-        </td>
-      </tr>`;
+          <span class="admin-cat-id">#${cat.id}</span>
+        </div>
+        <div>
+          <div class="admin-cat-name">${cat.nama}</div>
+          <a href="menu.html?kategori=${encodeURIComponent(cat.nama)}" class="admin-cat-link">
+            <span>${menuCount} menu terdaftar</span>
+            <i data-lucide="arrow-up-right" style="width:13px;height:13px;"></i>
+          </a>
+        </div>
+        <div class="admin-menu-actions">
+          <button onclick="editCatPrep(${cat.id})" class="admin-menu-edit-btn">
+            <i data-lucide="pencil" style="width:13px;height:13px;"></i> Edit
+          </button>
+          <button onclick="hapusCat(${cat.id}, '${cat.nama.replace(/'/g, "\\'")}')" class="admin-menu-del-btn" title="Hapus kategori">
+            <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
+          </button>
+        </div>
+      </div>`;
   }).join('');
   lucide.createIcons();
 }
@@ -76,7 +142,10 @@ function openCatModal(mode) {
   modalMode = mode;
   document.getElementById('catForm').reset();
   document.getElementById('catIdField').value = '';
-  document.getElementById('modalTitle').textContent = mode === 'add' ? 'Tambah Kategori Baru' : 'Edit Nama Kategori';
+  selectedCatIcon = 'coffee';
+  document.getElementById('catIconField').value = selectedCatIcon;
+  document.getElementById('modalTitle').textContent = mode === 'add' ? 'Tambah Kategori Baru' : 'Edit Kategori';
+  renderIconPicker();
   document.getElementById('catModal').classList.add('show');
   lucide.createIcons();
 }
@@ -97,6 +166,9 @@ function editCatPrep(id) {
   openCatModal('edit');
   document.getElementById('catIdField').value = cat.id;
   document.getElementById('namaKategori').value = cat.nama;
+  selectedCatIcon = getCategoryIcon(cat.nama, cat.icon);
+  document.getElementById('catIconField').value = selectedCatIcon;
+  renderIconPicker();
 }
 
 /**
@@ -105,6 +177,7 @@ function editCatPrep(id) {
 async function submitCat() {
   const id   = document.getElementById('catIdField').value;
   const nama = document.getElementById('namaKategori').value.trim();
+  const icon = document.getElementById('catIconField').value || selectedCatIcon || 'tag';
 
   if (!nama) { showToast('Nama kategori wajib diisi.', 'warning'); return; }
 
@@ -116,9 +189,9 @@ async function submitCat() {
 
   try {
     if (modalMode === 'edit') {
-      await API.put(endpoint, { nama });
+      await API.put(endpoint, { nama, icon });
     } else {
-      await API.post(endpoint, { nama });
+      await API.post(endpoint, { nama, icon });
     }
     closeCatModal();
     showToast(modalMode === 'edit' ? 'Kategori berhasil diperbarui.' : 'Kategori berhasil ditambahkan.', 'success');
@@ -136,9 +209,19 @@ async function submitCat() {
  * 8. Menghapus kategori
  */
 async function hapusCat(id, nama) {
+  const menuCount = allMenus.filter(m => m.kategori === nama).length;
+  if (menuCount > 0) {
+    showToast(
+      `Kategori "${nama}" tidak bisa dihapus karena masih memiliki ${menuCount} menu. Pindahkan atau hapus menunya terlebih dahulu.`,
+      'warning',
+      5000
+    );
+    return;
+  }
+
   const confirmed = await showConfirm({
     title: 'Hapus Kategori?',
-    message: `Kategori "${nama}" akan dihapus. Menu yang terikat dengan kategori ini tidak akan otomatis terhapus.`,
+    message: `Kategori "${nama}" akan dihapus permanen.`,
     confirmText: 'Hapus',
     cancelText: 'Batal',
     variant: 'danger'

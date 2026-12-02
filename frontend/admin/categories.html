@@ -77,32 +77,22 @@ Keluar ke: Mengirim request CRUD ke API backend /api/categories.
         <div class="admin-topbar-title">Kelola Kategori</div>
         <div class="admin-topbar-sub">Tambah, ubah nama, atau hapus kategori menu</div>
       </div>
-      <button onclick="openCatModal('add')" class="btn btn-primary btn-sm" style="width:auto;">
-        <i data-lucide="plus" style="width:16px;height:16px;"></i> Tambah Kategori
-      </button>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button onclick="openCatModal('add')" class="btn btn-primary btn-sm" style="width:auto;">
+          <i data-lucide="plus" style="width:16px;height:16px;"></i> Tambah Kategori
+        </button>
+        <button type="button" onclick="logout()" class="mobile-logout-btn" title="Keluar" aria-label="Keluar">
+          <i data-lucide="log-out" style="width:16px;height:16px;"></i>
+        </button>
+      </div>
     </div>
 
     <!-- Halaman Admin Page Wrapper -->
     <div class="admin-page admin-page-with-bottom">
-      <div class="card">
-        <div class="table-wrap">
-          <table class="table">
-            <thead>
-              <tr>
-                <th style="width: 80px;"># ID</th>
-                <th>Nama Kategori</th>
-                <th style="width: 200px;">Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="catTableBody">
-              <tr>
-                <td colspan="3" style="text-align:center;padding:var(--space-8);color:var(--text-muted);">
-                  <i data-lucide="loader-circle" style="width:24px;height:24px;margin:0 auto var(--space-3) auto;display:block;"></i>
-                  Memuat daftar kategori...
-                </td>
-              </tr>
-            </tbody>
-          </table>
+      <div class="admin-cat-grid" id="catGridContainer">
+        <div style="grid-column:1/-1;text-align:center;padding:var(--space-10);color:var(--text-muted);">
+          <i data-lucide="loader-circle" style="width:28px;height:28px;margin:0 auto var(--space-3) auto;display:block;"></i>
+          Memuat daftar kategori...
         </div>
       </div>
     </div>
@@ -121,29 +111,36 @@ Keluar ke: Mengirim request CRUD ke API backend /api/categories.
       <a href="categories.html" class="admin-mobile-nav-item active">
         <i data-lucide="tags" style="width:20px;height:20px;"></i> Kategori
       </a>
-      <button onclick="logout()" class="admin-mobile-nav-item">
-        <i data-lucide="log-out" style="width:20px;height:20px;"></i> Keluar
-      </button>
     </nav>
   </div>
 
   <!-- Modal Kelola Kategori -->
   <div class="admin-modal-overlay" id="catModal">
-    <div class="admin-modal-box">
-      <div class="admin-modal-header">
-        <h3 id="modalTitle">Tambah Kategori Baru</h3>
-        <button onclick="closeCatModal()" style="border:none;background:none;cursor:pointer;color:var(--text-muted);">
+    <div class="admin-modal-box menu-modal-box" style="max-width:460px !important;">
+      <div class="order-detail-header">
+        <h3 id="modalTitle" style="font-size:1.05rem;font-weight:600;color:var(--text-primary);letter-spacing:-0.015em;margin:0;">Tambah Kategori Baru</h3>
+        <button type="button" class="order-detail-close" onclick="closeCatModal()" aria-label="Tutup">
           <i data-lucide="x" style="width:16px;height:16px;"></i>
         </button>
       </div>
-      <div class="admin-modal-body">
+      <div class="admin-modal-body" style="padding:18px 22px 20px;">
         <form id="catForm" onsubmit="event.preventDefault(); submitCat();">
           <input type="hidden" id="catIdField">
-          <div class="form-group">
+          <input type="hidden" id="catIconField" value="coffee">
+
+          <div class="form-group" style="margin-bottom:16px;">
             <label class="form-label">Nama Kategori</label>
-            <input type="text" id="namaKategori" class="form-control" placeholder="Masukkan nama kategori (misal: Latte)" required>
+            <input type="text" id="namaKategori" class="form-control" placeholder="Contoh: Kopi Signature, Pastry, Makanan" required>
           </div>
-          <div class="admin-modal-footer">
+
+          <div class="form-group" style="margin-bottom:18px;">
+            <label class="form-label" style="margin-bottom:8px;">Pilih Ikon Kategori</label>
+            <div class="cat-icon-picker-grid" id="catIconPicker">
+              <!-- Dirender dinamis oleh categories.js -->
+            </div>
+          </div>
+
+          <div class="admin-modal-footer" style="padding-top:14px;border-top:1px solid #f0e9e1;margin-top:0;">
             <button type="button" onclick="closeCatModal()" class="btn btn-secondary btn-sm" style="width:auto;">Batal</button>
             <button type="submit" id="btnSimpanCat" class="btn btn-primary btn-sm" style="width:auto;display:flex;align-items:center;gap:6px;">
               <i data-lucide="save" style="width:14px;height:14px;"></i>
