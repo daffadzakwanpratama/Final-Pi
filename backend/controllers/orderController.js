@@ -18,9 +18,65 @@
  */
 
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 const db = require('../db');
 const config = require('../config');
 const midtransClient = require('midtrans-client');
+
+// Kumpulan koneksi SSE (Server-Sent Events) admin yang aktif — nol query DB saat idle
+const sseClients = new Set();
+
+function broadcastOrderEvent(eventType, payload = {}) {
+  const data = JSON.stringify({ type: eventType, ...payload, ts: Date.now() });
+  for (const res of sseClients) {
+    try {
+      res.write(`event: ${eventType}\ndata: ${data}\n\n`);
+    } catch (e) {
+      sseClients.delete(res);
+    }
+  }
+}
+
+// GET /api/orders/stream - Live stream pesanan masuk ke panel admin (Server-Sent Events)
+function streamOrders(req, res) {
+  const authHeader = req.headers['authorization'];
+  const token = req.query.token || (authHeader && authHeader.split(' ')[1]);
+
+  if (!token) {
+    return res.status(401).json({ pesan: 'Token autentikasi diperlukan.' });
+  }
+
+  try {
+    jwt.verify(token, config.jwtSecret);
+  } catch (err) {
+    return res.status(403).json({ pesan: 'Token tidak valid atau kedaluwarsa.' });
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  // Kirim sinyal awal bahwa koneksi live aktif
+  res.write(`event: connected\ndata: ${JSON.stringify({ status: 'live' })}\n\n`);
+  sseClients.add(res);
+
+  // Heartbeat ringan tiap 25 detik agar koneksi tidak diputus proxy/browser (tanpa query DB)
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch (e) {
+      clearInterval(heartbeat);
+      sseClients.delete(res);
+    }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    sseClients.delete(res);
+  });
+}
 
 const snapClient = new midtransClient.Snap({
   isProduction: config.midtrans.isProduction,
@@ -101,6 +157,13 @@ async function createOrder(req, res) {
     }
 
     await client.query('COMMIT');
+
+    // Push notifikasi real-time langsung ke antrean admin (tanpa polling DB)
+    broadcastOrderEvent('new_order', {
+      id: orderId,
+      nomor_meja,
+      nama_pelanggan: nama_pelanggan || 'Pelanggan'
+    });
 
     if (paymentMethod === 'nontunai') {
       try {
@@ -415,6 +478,8 @@ async function updateOrderStatus(req, res) {
     return res.status(404).json({ pesan: 'Pesanan tidak ditemukan.' });
   }
 
+  broadcastOrderEvent('order_updated', { id: Number(id), status });
+
   res.json({
     pesan: 'Status pesanan berhasil diperbarui.',
     order: updateRes.rows[0]
@@ -466,6 +531,7 @@ async function handleMidtransNotification(req, res) {
     "UPDATE orders SET status_pembayaran = $1 WHERE id = $2 AND status_pembayaran != 'Sudah Bayar'",
     [paymentStatus, dbOrderId]
   );
+  broadcastOrderEvent('order_updated', { id: dbOrderId, status_pembayaran: paymentStatus });
   res.status(200).send('OK');
 }
 
@@ -602,6 +668,7 @@ async function markOrderAsPaid(req, res) {
     return res.status(404).json({ pesan: 'Pesanan tidak ditemukan.' });
   }
   
+  broadcastOrderEvent('order_updated', { id: Number(id), status_pembayaran: 'Sudah Bayar' });
   res.json({ pesan: 'Pesanan berhasil ditandai sebagai Lunas.' });
 }
 
@@ -628,16 +695,19 @@ async function updatePaymentFromClient(req, res) {
     });
   }
   
+  broadcastOrderEvent('order_updated', { id: Number(id), status_pembayaran: paymentStatus });
   res.json({ pesan: 'Status pembayaran berhasil diperbarui dari client.', status_pembayaran: paymentStatus });
 }
 
 // DELETE /api/orders/today
 async function deleteAllOrders(req, res) {
   const result = await db.query("DELETE FROM orders");
+  broadcastOrderEvent('order_updated', { cleared: true });
   res.json({ pesan: `Berhasil menghapus seluruh pesanan (${result.rowCount} pesanan telah dibersihkan).` });
 }
 
 module.exports = {
+  streamOrders,
   createOrder,
   getOrderStatus,
   getDashboardSummary,

@@ -29,6 +29,9 @@ const { asyncHandler } = require('../middleware/errorHandler');
 // 1. POST /api/orders - Membuat pesanan baru (Checkout Pelanggan)
 router.post('/', asyncHandler(orderController.createOrder));
 
+// 1b. GET /api/orders/stream - Live stream pesanan real-time ke Admin via SSE (ringan, tanpa polling DB)
+router.get('/stream', orderController.streamOrders);
+
 // 2. GET /api/orders/:id/status - Status pesanan real-time pelanggan
 router.get('/:id/status', asyncHandler(orderController.getOrderStatus));
 
