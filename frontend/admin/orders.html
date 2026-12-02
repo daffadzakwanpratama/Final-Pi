@@ -93,11 +93,14 @@ Keluar ke: Mengirim update status pesanan / pelunasan ke API backend /api/orders
 
       <!-- Filter Kategori Tabs -->
       <div class="filter-tabs">
-        <button onclick="setFilter('Diproses', this)" class="filter-tab active">
+        <button id="tab-Diproses" onclick="setFilter('Diproses', this)" class="filter-tab active">
           Diproses <span class="filter-badge badge-diproses" id="badge-Diproses"></span>
         </button>
-        <button onclick="setFilter('Diterima', this)" class="filter-tab">
+        <button id="tab-Diterima" onclick="setFilter('Diterima', this)" class="filter-tab">
           Diterima <span class="filter-badge badge-diterima" id="badge-Diterima"></span>
+        </button>
+        <button id="tab-BelumBayar" onclick="setFilter('Belum Bayar', this)" class="filter-tab">
+          Belum Bayar <span class="filter-badge badge-menunggu" id="badge-BelumBayar"></span>
         </button>
       </div>
 
@@ -109,6 +112,29 @@ Keluar ke: Mengirim update status pesanan / pelunasan ke API backend /api/orders
         </div>
       </div>
 
+    </div>
+
+    <!-- Modal Rincian Detail Pesanan -->
+    <div class="order-detail-overlay" id="orderDetailModal" onclick="if (event.target === this) closeOrderDetail()">
+      <div class="order-detail-box" role="dialog" aria-modal="true">
+        <div class="order-detail-header">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span id="detailModalId" style="font-size:1.25rem;font-weight:700;color:var(--coffee-800);letter-spacing:-0.02em;">#000</span>
+            <span id="detailModalStatus" class="badge badge-diproses">Diproses</span>
+          </div>
+          <button type="button" class="order-detail-close" onclick="closeOrderDetail()" aria-label="Tutup">
+            <i data-lucide="x" style="width:16px;height:16px;"></i>
+          </button>
+        </div>
+
+        <div class="order-detail-body" id="detailModalBody">
+          <!-- Rincian dirender dinamis oleh orders.js -->
+        </div>
+
+        <div class="order-detail-footer" id="detailModalFooter">
+          <button type="button" class="btn btn-secondary btn-sm" style="width:auto;" onclick="closeOrderDetail()">Tutup</button>
+        </div>
+      </div>
     </div>
 
     <!-- Bottom Nav (Mobile) -->

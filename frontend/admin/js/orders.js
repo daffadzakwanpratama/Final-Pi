@@ -24,6 +24,15 @@ if (!token) {
 let allOrders = [];
 let filterAktif = 'Diproses';
 
+// Deteksi filter otomatis dari parameter URL (misal klik kartu "Belum Bayar" dari Dashboard)
+const urlFilter = new URLSearchParams(window.location.search).get('filter');
+if (urlFilter === 'belum-bayar') {
+  filterAktif = 'Belum Bayar';
+  document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+  const unpaidTab = document.getElementById('tab-BelumBayar');
+  if (unpaidTab) unpaidTab.classList.add('active');
+}
+
 // Konfigurasi Visual Status Pesanan (2 Status: Diproses -> Diterima)
 const statusConfig = {
   'Diproses': {
@@ -85,6 +94,9 @@ function updateBadges() {
     const el = document.getElementById(`badge-${s}`);
     if (el) el.textContent = count > 0 ? count : '';
   });
+  const unpaidCount = allOrders.filter(o => o.status_pembayaran !== 'Sudah Bayar').length;
+  const unpaidEl = document.getElementById('badge-BelumBayar');
+  if (unpaidEl) unpaidEl.textContent = unpaidCount > 0 ? unpaidCount : '';
 }
 
 /**
@@ -92,7 +104,9 @@ function updateBadges() {
  */
 function renderOrders() {
   const container = document.getElementById('ordersContainer');
-  let filtered  = allOrders.filter(o => o.status === filterAktif);
+  let filtered = filterAktif === 'Belum Bayar'
+    ? allOrders.filter(o => o.status_pembayaran !== 'Sudah Bayar')
+    : allOrders.filter(o => o.status === filterAktif);
 
   // Mengurutkan: Pesanan Diproses di atas (FIFO), Pesanan Diterima di bawah (terbaru dulu)
   const urutan = ['Diproses', 'Diterima'];
@@ -132,7 +146,7 @@ function renderOrders() {
     const totalHarga = (order.items || []).reduce((sum, item) => sum + Number(item.subtotal || 0), 0);
 
     const actionBtn = cfg.nextStatus ? `
-      <button onclick="updateStatus(${order.id}, '${cfg.nextStatus}')" class="btn ${cfg.btnClass} btn-sm" style="width:auto;">
+      <button onclick="event.stopPropagation(); updateStatus(${order.id}, '${cfg.nextStatus}')" class="btn ${cfg.btnClass} btn-sm" style="width:auto;">
         <i data-lucide="${cfg.nextIcon}" style="width:14px;height:14px;"></i>
         ${cfg.nextLabel}
       </button>` : '';
@@ -147,14 +161,14 @@ function renderOrders() {
       paymentBadgeClass = 'badge-diproses'; 
     }
 
-    const markPaidBtn = (order.metode_pembayaran === 'tunai' && order.status_pembayaran === 'Belum Bayar') ? `
-      <button onclick="markOrderPaid(${order.id})" class="btn btn-secondary btn-sm" style="width:auto;font-size:0.75rem;padding:4px 10px;margin-right:8px;background:#fdf2e9;color:#b06222;border-color:#f5c299;display:inline-flex;align-items:center;gap:4px;">
+    const markPaidBtn = (order.status_pembayaran !== 'Sudah Bayar') ? `
+      <button onclick="event.stopPropagation(); markOrderPaid(${order.id})" class="btn btn-secondary btn-sm" style="width:auto;font-size:0.75rem;padding:4px 10px;margin-right:8px;background:#fdf2e9;color:#b06222;border-color:#f5c299;display:inline-flex;align-items:center;gap:4px;">
         <i data-lucide="check" style="width:12px;height:12px;"></i> Lunas
       </button>` : '';
 
     return `
-      <div class="order-card" style="border-color:${cfg.cardBorder};">
-        <div class="order-card-header">
+      <div class="order-card order-card-clickable" style="border-color:${cfg.cardBorder};" onclick="openOrderDetail(${order.id})" title="Klik untuk melihat rincian pesanan">
+        <div class="order-card-header" style="align-items:flex-start;">
           <div>
             <div style="display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;">
               <div class="order-queue-num">#${String(order.id).padStart(3,'0')}</div>
@@ -166,7 +180,12 @@ function renderOrders() {
               <span class="badge ${paymentBadgeClass}" style="font-size:0.68rem;padding:2px 8px;text-transform:none;">${paymentStatusText}</span>
             </div>
           </div>
-          ${actionBtn}
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            ${actionBtn}
+            <span class="order-card-open-hint" title="Lihat detail pesanan">
+              <i data-lucide="arrow-up-right" style="width:15px;height:15px;"></i>
+            </span>
+          </div>
         </div>
         <div class="order-card-body">${itemsHtml || '<p style="color:var(--text-muted);font-size:0.85rem;">Detail item tidak tersedia.</p>'}</div>
         <div class="order-card-footer">
@@ -183,6 +202,124 @@ function renderOrders() {
   }).join('');
   lucide.createIcons();
 }
+
+/**
+ * 4b. Membuka modal rincian detail pesanan saat kartu diklik
+ */
+function openOrderDetail(orderId) {
+  const order = allOrders.find(o => o.id === orderId);
+  if (!order) return;
+
+  const modal = document.getElementById('orderDetailModal');
+  const idEl = document.getElementById('detailModalId');
+  const statusEl = document.getElementById('detailModalStatus');
+  const bodyEl = document.getElementById('detailModalBody');
+  const footerEl = document.getElementById('detailModalFooter');
+
+  const cfg = statusConfig[order.status] || statusConfig['Diproses'];
+  const dt = new Date(order.tanggal);
+  const tglLengkap = dt.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const jam = dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+  const isPaid = order.status_pembayaran === 'Sudah Bayar';
+  const isCash = order.metode_pembayaran !== 'nontunai';
+  const items = order.items || [];
+  const totalQty = items.reduce((s, i) => s + Number(i.qty || 0), 0);
+  const totalHarga = items.reduce((s, i) => s + Number(i.subtotal || 0), 0);
+
+  idEl.textContent = `#${String(order.id).padStart(3, '0')}`;
+  statusEl.className = `badge ${cfg.badgeClass}`;
+  statusEl.textContent = order.status;
+
+  const itemsHtml = items.map(item => {
+    const qty = Number(item.qty || 1);
+    const sub = Number(item.subtotal || 0);
+    const unit = qty > 0 ? Math.round(sub / qty) : sub;
+    const varianPill = item.varian
+      ? `<span style="font-size:0.68rem;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--coffee-100);color:var(--coffee-700);margin-left:6px;">${item.varian}</span>`
+      : '';
+    return `
+      <div class="order-detail-item-row">
+        <div>
+          <div style="font-size:0.88rem;font-weight:600;color:var(--text-primary);">${item.nama || 'Menu'}${varianPill}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">${formatRupiah(unit)} × ${qty}</div>
+        </div>
+        <div style="font-size:0.88rem;font-weight:600;color:var(--text-primary);white-space:nowrap;">${formatRupiah(sub)}</div>
+      </div>
+    `;
+  }).join('');
+
+  bodyEl.innerHTML = `
+    <div class="order-detail-meta-grid">
+      <div>
+        <div class="odm-label">Pelanggan</div>
+        <div class="odm-val">${order.nama_pelanggan || 'Pelanggan'}</div>
+      </div>
+      <div>
+        <div class="odm-label">Nomor Meja</div>
+        <div class="odm-val">Meja ${order.nomor_meja}</div>
+      </div>
+      <div>
+        <div class="odm-label">Waktu Pesan</div>
+        <div class="odm-val">${tglLengkap}, ${jam} WIB</div>
+      </div>
+      <div>
+        <div class="odm-label">Pembayaran</div>
+        <div class="odm-val" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span>${isCash ? 'Tunai' : 'Non-Tunai'}</span>
+          <span class="badge ${isPaid ? 'badge-diterima' : 'badge-menunggu'}" style="font-size:0.68rem;padding:2px 7px;text-transform:none;">${order.status_pembayaran || 'Belum Bayar'}</span>
+        </div>
+      </div>
+      ${order.midtrans_order_id ? `
+      <div style="grid-column:1/-1;padding-top:6px;border-top:1px solid #e7ded4;">
+        <div class="odm-label">ID Transaksi Midtrans</div>
+        <div class="odm-val" style="font-size:0.76rem;color:var(--text-secondary);word-break:break-all;">${order.midtrans_order_id}</div>
+      </div>` : ''}
+    </div>
+
+    <div style="font-size:0.76rem;font-weight:600;color:var(--text-muted);margin-bottom:10px;display:flex;justify-content:space-between;">
+      <span>Daftar Menu</span>
+      <span>${totalQty} item</span>
+    </div>
+
+    <div class="order-detail-items">
+      ${itemsHtml || '<div style="font-size:0.84rem;color:var(--text-muted);">Detail item tidak tersedia.</div>'}
+    </div>
+
+    <div class="order-detail-total">
+      <span style="font-size:0.88rem;font-weight:600;color:var(--text-secondary);">Total Pembayaran</span>
+      <span style="font-size:1.18rem;font-weight:700;color:var(--coffee-900);">${formatRupiah(totalHarga)}</span>
+    </div>
+  `;
+
+  let footerButtons = '';
+  if (!isPaid) {
+    footerButtons += `
+      <button type="button" class="btn btn-secondary btn-sm" style="width:auto;background:#fdf2e9;color:#b06222;border-color:#f5c299;" onclick="closeOrderDetail(); markOrderPaid(${order.id});">
+        <i data-lucide="check" style="width:14px;height:14px;"></i> Tandai Lunas
+      </button>`;
+  }
+  if (cfg.nextStatus) {
+    footerButtons += `
+      <button type="button" class="btn btn-success btn-sm" style="width:auto;" onclick="closeOrderDetail(); updateStatus(${order.id}, '${cfg.nextStatus}');">
+        <i data-lucide="check-circle-2" style="width:14px;height:14px;"></i> ${cfg.nextLabel}
+      </button>`;
+  }
+  footerButtons += `<button type="button" class="btn btn-secondary btn-sm" style="width:auto;" onclick="closeOrderDetail()">Tutup</button>`;
+  footerEl.innerHTML = footerButtons;
+
+  modal.classList.add('show');
+  lucide.createIcons();
+}
+
+function closeOrderDetail() {
+  const modal = document.getElementById('orderDetailModal');
+  if (modal) modal.classList.remove('show');
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeOrderDetail();
+});
 
 /**
  * 5. Mengubah status antrean pesanan
