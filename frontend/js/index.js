@@ -44,79 +44,98 @@ function formatFrontCountdown(ms) {
 }
 
 async function checkFrontActiveOrder() {
-  const activeOrderId = localStorage.getItem('active_order_id');
+  const entries = ActiveOrders.getAll();
   const card = document.getElementById('frontActiveOrderCard');
-  if (!activeOrderId || !card) return;
+  if (!entries.length || !card) return;
 
-  try {
-    const data = await API.get(`/api/orders/${activeOrderId}/status`);
-    const order = data.order;
-    if (!order) {
-      localStorage.removeItem('active_order_id');
-      localStorage.removeItem('active_order_expires_at');
-      return;
-    }
-
-    const isCompleted = order.status === 'Diterima' && order.status_pembayaran === 'Sudah Bayar';
-    const badgeEl = document.getElementById('frontActiveOrderBadge');
-    const titleEl = document.getElementById('frontActiveOrderTitle');
-    const subEl = document.getElementById('frontActiveOrderSub');
-    const ctaEl = document.getElementById('frontActiveOrderCta');
-
-    card.href = `status.html?id=${order.id}`;
-
-    if (isCompleted) {
-      let expiresAt = Number(localStorage.getItem('active_order_expires_at') || 0);
-      if (!expiresAt) {
-        expiresAt = Date.now() + 60 * 60 * 1000;
-        localStorage.setItem('active_order_expires_at', String(expiresAt));
-      }
-
-      if (Date.now() >= expiresAt) {
-        localStorage.removeItem('active_order_id');
-        localStorage.removeItem('active_order_expires_at');
-        card.style.display = 'none';
+  const validOrders = [];
+  await Promise.all(entries.map(async (entry) => {
+    try {
+      const data = await API.get(`/api/orders/${entry.id}/status`);
+      const order = data.order;
+      if (!order) {
+        ActiveOrders.remove(entry.id);
         return;
       }
-
-      card.style.borderColor = 'var(--status-ready-border)';
-      card.style.background = '#f0fdf4';
-      badgeEl.style.background = '#16a34a';
-      ctaEl.style.color = '#16a34a';
-      titleEl.textContent = `Pesanan #${order.id} telah diterima & berhasil!`;
-
-      const tick = () => {
-        const remaining = expiresAt - Date.now();
-        if (remaining <= 0) {
-          clearInterval(frontOrderTimer);
-          localStorage.removeItem('active_order_id');
-          localStorage.removeItem('active_order_expires_at');
-          card.style.display = 'none';
+      const isCompleted = order.status === 'Diterima' && order.status_pembayaran === 'Sudah Bayar';
+      let expiresAt = entry.expiresAt;
+      if (isCompleted) {
+        if (!expiresAt) {
+          expiresAt = Date.now() + 60 * 60 * 1000;
+          ActiveOrders.setExpiresAt(entry.id, expiresAt);
+        }
+        if (Date.now() >= expiresAt) {
+          ActiveOrders.remove(entry.id);
           return;
         }
-        subEl.textContent = `Struk & status tersedia selama ${formatFrontCountdown(remaining)}`;
-      };
-
-      tick();
-      if (frontOrderTimer) clearInterval(frontOrderTimer);
-      frontOrderTimer = setInterval(tick, 1000);
-      card.style.display = 'flex';
-      lucide.createIcons();
-      return;
+      } else if (expiresAt) {
+        ActiveOrders.setExpiresAt(entry.id, null);
+        expiresAt = null;
+      }
+      validOrders.push({ order, isCompleted, expiresAt });
+    } catch (err) {
+      if (err.status === 404) ActiveOrders.remove(entry.id);
     }
+  }));
 
-    // Pesanan masih aktif (Diproses / Belum Bayar)
-    localStorage.removeItem('active_order_expires_at');
-    titleEl.textContent = `Pesanan Aktif #${order.id} (Meja ${order.nomor_meja})`;
-    subEl.textContent = `Status: ${order.status} • Pembayaran: ${order.status_pembayaran}`;
-    card.style.display = 'flex';
-    lucide.createIcons();
-  } catch (err) {
-    if (err.status === 404) {
-      localStorage.removeItem('active_order_id');
-      localStorage.removeItem('active_order_expires_at');
+  if (!validOrders.length) {
+    card.style.display = 'none';
+    return;
+  }
+
+  validOrders.sort((a, b) => Number(b.order.id) - Number(a.order.id));
+  const count = validOrders.length;
+  const primary = validOrders[0];
+  const allCompleted = validOrders.every(v => v.isCompleted);
+
+  const badgeEl = document.getElementById('frontActiveOrderBadge');
+  const titleEl = document.getElementById('frontActiveOrderTitle');
+  const subEl = document.getElementById('frontActiveOrderSub');
+  const ctaEl = document.getElementById('frontActiveOrderCta');
+
+  card.href = `status.html?id=${primary.order.id}`;
+  badgeEl.textContent = count;
+
+  if (frontOrderTimer) {
+    clearInterval(frontOrderTimer);
+    frontOrderTimer = null;
+  }
+
+  if (allCompleted) {
+    card.style.borderColor = 'var(--status-ready-border)';
+    card.style.background = '#f0fdf4';
+    badgeEl.style.background = '#16a34a';
+    ctaEl.style.color = '#16a34a';
+    titleEl.textContent = count === 1
+      ? `Pesanan #${primary.order.id} telah diterima & berhasil!`
+      : `${count} pesanan telah diterima & berhasil!`;
+
+    const maxExpiresAt = Math.max(...validOrders.map(v => v.expiresAt || 0));
+    const tick = () => {
+      const remaining = maxExpiresAt - Date.now();
+      if (remaining <= 0) {
+        clearInterval(frontOrderTimer);
+        checkFrontActiveOrder();
+        return;
+      }
+      subEl.textContent = `Struk & status tersedia selama ${formatFrontCountdown(remaining)}`;
+    };
+    tick();
+    frontOrderTimer = setInterval(tick, 1000);
+  } else {
+    badgeEl.style.background = '#dc2626';
+    if (count === 1) {
+      titleEl.textContent = `Pesanan Aktif #${primary.order.id} (Meja ${primary.order.nomor_meja})`;
+      subEl.textContent = `Status: ${primary.order.status} • Pembayaran: ${primary.order.status_pembayaran}`;
+    } else {
+      const idList = validOrders.map(v => `#${v.order.id}`).join(', ');
+      titleEl.textContent = `Anda memiliki ${count} pesanan (${idList})`;
+      subEl.textContent = 'Ketuk untuk melihat semua status & pembayaran';
     }
   }
+
+  card.style.display = 'flex';
+  lucide.createIcons();
 }
 
 checkFrontActiveOrder();

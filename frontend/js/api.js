@@ -296,3 +296,79 @@ function showConfirm(options) {
     });
   });
 }
+
+/**
+ * Manajemen daftar multi-pesanan aktif pelanggan di LocalStorage
+ * Mendukung pelanggan yang memesan lebih dari 1 kali tanpa menimpa pesanan sebelumnya.
+ */
+const ActiveOrders = {
+  KEY: 'active_orders',
+
+  getAll() {
+    let list = [];
+    try {
+      list = JSON.parse(localStorage.getItem(this.KEY) || '[]');
+      if (!Array.isArray(list)) list = [];
+    } catch (_) {
+      list = [];
+    }
+
+    // Migrasi otomatis dari format lama (active_order_id tunggal)
+    const legacyId = localStorage.getItem('active_order_id');
+    if (legacyId) {
+      const idStr = String(legacyId);
+      const legacyExp = Number(localStorage.getItem('active_order_expires_at') || 0) || null;
+      if (!list.some(x => String(x.id) === idStr)) {
+        list.unshift({ id: idStr, expiresAt: legacyExp });
+      }
+      localStorage.removeItem('active_order_id');
+      localStorage.removeItem('active_order_expires_at');
+      this.saveAll(list);
+    }
+
+    // Bersihkan pesanan yang masa 1 jam-nya sudah habis
+    const now = Date.now();
+    const valid = list.filter(x => !x.expiresAt || now < Number(x.expiresAt));
+    if (valid.length !== list.length) {
+      this.saveAll(valid);
+    }
+    return valid;
+  },
+
+  saveAll(list) {
+    localStorage.setItem(this.KEY, JSON.stringify(list));
+  },
+
+  add(orderId) {
+    const idStr = String(orderId);
+    const list = this.getAll();
+    if (!list.some(x => String(x.id) === idStr)) {
+      list.unshift({ id: idStr, expiresAt: null });
+      this.saveAll(list);
+    }
+  },
+
+  getEntry(orderId) {
+    const idStr = String(orderId);
+    return this.getAll().find(x => String(x.id) === idStr) || null;
+  },
+
+  setExpiresAt(orderId, expiresAt) {
+    const idStr = String(orderId);
+    const list = this.getAll();
+    const item = list.find(x => String(x.id) === idStr);
+    if (item) {
+      item.expiresAt = expiresAt;
+      this.saveAll(list);
+    } else {
+      list.unshift({ id: idStr, expiresAt });
+      this.saveAll(list);
+    }
+  },
+
+  remove(orderId) {
+    const idStr = String(orderId);
+    const list = this.getAll().filter(x => String(x.id) !== idStr);
+    this.saveAll(list);
+  }
+};

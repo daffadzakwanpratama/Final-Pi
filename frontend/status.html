@@ -40,6 +40,11 @@ Keluar ke: Kembali ke menu.html setelah transaksi selesai atau untuk memesan lag
 
   <main class="page-content container">
 
+    <!-- Switcher Multi-Pesanan (Tampil otomatis jika pelanggan punya >1 pesanan aktif) -->
+    <div id="multiOrderSwitcher" style="display:none;margin-bottom:var(--space-3);overflow-x:auto;padding-bottom:4px;">
+      <div id="multiOrderTabs" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"></div>
+    </div>
+
     <!-- Header Pesanan -->
     <div style="text-align:center;padding:var(--space-5) 0 var(--space-4) 0;">
       <div

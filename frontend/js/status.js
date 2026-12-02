@@ -21,13 +21,43 @@ if (!orderId) {
 }
 
 document.getElementById('orderIdText').textContent = `#${orderId}`;
-if (localStorage.getItem('active_order_id') !== String(orderId)) {
-  localStorage.setItem('active_order_id', String(orderId));
-  localStorage.removeItem('active_order_expires_at');
-}
+ActiveOrders.add(orderId);
 lucide.createIcons();
 
 let statusCountdownInterval = null;
+
+function renderMultiOrderSwitcher() {
+  const wrap = document.getElementById('multiOrderSwitcher');
+  const tabs = document.getElementById('multiOrderTabs');
+  if (!wrap || !tabs) return;
+
+  const list = ActiveOrders.getAll();
+  if (list.length <= 1) {
+    wrap.style.display = 'none';
+    return;
+  }
+
+  wrap.style.display = 'block';
+  tabs.innerHTML = list.map((entry, idx) => {
+    const isCurrent = String(entry.id) === String(orderId);
+    const numLabel = list.length - idx;
+    return `
+      <a href="status.html?id=${entry.id}" style="
+        display:inline-flex;align-items:center;gap:6px;
+        padding:7px 14px;border-radius:999px;font-size:0.8rem;font-weight:600;
+        text-decoration:none;transition:var(--transition);
+        background:${isCurrent ? 'var(--coffee-900)' : 'var(--surface-white)'};
+        color:${isCurrent ? '#ffffff' : 'var(--coffee-800)'};
+        border:1.5px solid ${isCurrent ? 'var(--coffee-900)' : 'var(--border)'};
+        box-shadow:var(--shadow-xs);
+      ">
+        Pesanan ${numLabel} <span style="opacity:${isCurrent ? '0.8' : '0.6'};">#${entry.id}</span>
+      </a>
+    `;
+  }).join('');
+}
+
+renderMultiOrderSwitcher();
 
 function formatCountdown(ms) {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -42,10 +72,11 @@ function startCompletionCountdown() {
   const textEl = document.getElementById('orderCountdownText');
   if (!box || !valEl || !textEl) return;
 
-  let expiresAt = Number(localStorage.getItem('active_order_expires_at') || 0);
+  const entry = ActiveOrders.getEntry(orderId);
+  let expiresAt = entry && entry.expiresAt ? Number(entry.expiresAt) : 0;
   if (!expiresAt) {
-    expiresAt = Date.now() + 60 * 60 * 1000; // 1 jam
-    localStorage.setItem('active_order_expires_at', String(expiresAt));
+    expiresAt = Date.now() + 60 * 60 * 1000; // 1 jam per masing-masing pesanan
+    ActiveOrders.setExpiresAt(orderId, expiresAt);
   }
 
   box.style.display = 'flex';
@@ -55,8 +86,8 @@ function startCompletionCountdown() {
     if (remaining <= 0) {
       clearInterval(statusCountdownInterval);
       statusCountdownInterval = null;
-      localStorage.removeItem('active_order_id');
-      localStorage.removeItem('active_order_expires_at');
+      ActiveOrders.remove(orderId);
+      renderMultiOrderSwitcher();
       textEl.textContent = 'Masa pintasan status pesanan (1 jam) telah berakhir. Terima kasih sudah berkunjung!';
       return;
     }

@@ -383,91 +383,78 @@ function formatCountdown(ms) {
 }
 
 async function checkActiveOrder() {
-  const activeOrderId = localStorage.getItem('active_order_id');
+  const entries = ActiveOrders.getAll();
   const navBtn = document.getElementById('activeOrderNavBtn');
-  const banner = document.getElementById('activeOrderBanner');
-  if (!activeOrderId || !navBtn || !banner) return;
+  const navBadge = document.getElementById('activeOrderNavBadge');
+  if (!entries.length || !navBtn) return;
 
-  try {
-    const data = await API.get(`/api/orders/${activeOrderId}/status`);
-    const order = data.order;
-    if (!order) {
-      localStorage.removeItem('active_order_id');
-      localStorage.removeItem('active_order_expires_at');
-      return;
-    }
-
-    const isCompleted = order.status === 'Diterima' && order.status_pembayaran === 'Sudah Bayar';
-    const statusUrl = `status.html?id=${order.id}`;
-    const bannerLink = document.getElementById('activeOrderBannerLink');
-    const bannerTitle = document.getElementById('activeOrderBannerTitle');
-    const bannerSub = document.getElementById('activeOrderBannerSub');
-
-    if (isCompleted) {
-      // Beri waktu 1 jam (60 menit) sejak pesanan diterima & lunas agar pelanggan tetap bisa melihat struk/status
-      let expiresAt = Number(localStorage.getItem('active_order_expires_at') || 0);
-      if (!expiresAt) {
-        expiresAt = Date.now() + 60 * 60 * 1000;
-        localStorage.setItem('active_order_expires_at', String(expiresAt));
-      }
-
-      if (Date.now() >= expiresAt) {
-        localStorage.removeItem('active_order_id');
-        localStorage.removeItem('active_order_expires_at');
-        navBtn.style.display = 'none';
-        banner.style.display = 'none';
+  const validOrders = [];
+  await Promise.all(entries.map(async (entry) => {
+    try {
+      const data = await API.get(`/api/orders/${entry.id}/status`);
+      const order = data.order;
+      if (!order) {
+        ActiveOrders.remove(entry.id);
         return;
       }
 
-      // Tampilan hijau sukses untuk pesanan yang sudah diterima
-      navBtn.href = statusUrl;
-      navBtn.style.display = 'inline-flex';
-      const navBadge = navBtn.querySelector('span');
-      if (navBadge) navBadge.style.background = '#16a34a';
+      const isCompleted = order.status === 'Diterima' && order.status_pembayaran === 'Sudah Bayar';
+      let expiresAt = entry.expiresAt;
 
-      bannerLink.href = statusUrl;
-      bannerLink.style.background = 'var(--status-ready-bg)';
-      bannerLink.style.borderColor = 'var(--status-ready-border)';
-      bannerTitle.textContent = `Pesanan #${order.id} telah diterima & berhasil!`;
-
-      const updateBannerCountdown = () => {
-        const remaining = expiresAt - Date.now();
-        if (remaining <= 0) {
-          clearInterval(activeOrderTimerInterval);
-          localStorage.removeItem('active_order_id');
-          localStorage.removeItem('active_order_expires_at');
-          navBtn.style.display = 'none';
-          banner.style.display = 'none';
+      if (isCompleted) {
+        if (!expiresAt) {
+          expiresAt = Date.now() + 60 * 60 * 1000;
+          ActiveOrders.setExpiresAt(entry.id, expiresAt);
+        }
+        if (Date.now() >= expiresAt) {
+          ActiveOrders.remove(entry.id);
           return;
         }
-        bannerSub.textContent = `Struk & status masih bisa dilihat selama ${formatCountdown(remaining)}`;
-      };
+      } else if (expiresAt) {
+        ActiveOrders.setExpiresAt(entry.id, null);
+        expiresAt = null;
+      }
 
-      updateBannerCountdown();
-      if (activeOrderTimerInterval) clearInterval(activeOrderTimerInterval);
-      activeOrderTimerInterval = setInterval(updateBannerCountdown, 1000);
-
-      banner.style.display = 'block';
-      lucide.createIcons();
-      return;
+      validOrders.push({ order, isCompleted, expiresAt });
+    } catch (err) {
+      if (err.status === 404) {
+        ActiveOrders.remove(entry.id);
+      }
     }
+  }));
 
-    // Pesanan masih berjalan (Diproses / Belum Bayar)
-    localStorage.removeItem('active_order_expires_at');
-    navBtn.href = statusUrl;
-    navBtn.style.display = 'inline-flex';
+  if (!validOrders.length) {
+    navBtn.style.display = 'none';
+    return;
+  }
 
-    bannerLink.href = statusUrl;
-    bannerTitle.textContent = `Pesanan Aktif #${order.id} sedang berlangsung`;
-    bannerSub.textContent = `Status: ${order.status} • Pembayaran: ${order.status_pembayaran}`;
-    banner.style.display = 'block';
-    lucide.createIcons();
-  } catch (err) {
-    // Jika pesanan sudah dihapus (404), bersihkan localStorage
-    if (err.status === 404) {
-      localStorage.removeItem('active_order_id');
-      localStorage.removeItem('active_order_expires_at');
-    }
+  validOrders.sort((a, b) => Number(b.order.id) - Number(a.order.id));
+  const count = validOrders.length;
+  const primary = validOrders[0];
+  const allCompleted = validOrders.every(v => v.isCompleted);
+  const statusUrl = `status.html?id=${primary.order.id}`;
+
+  navBtn.href = statusUrl;
+  navBtn.style.display = 'inline-flex';
+  if (navBadge) {
+    navBadge.textContent = count;
+    navBadge.style.background = allCompleted ? '#16a34a' : '#dc2626';
+  }
+  lucide.createIcons();
+
+  // Tampilkan sebagai popup toast yang agak lama (7 detik) agar pelanggan sempat membaca dengan jelas
+  if (allCompleted) {
+    const maxExpiresAt = Math.max(...validOrders.map(v => v.expiresAt || 0));
+    const sisaStr = formatCountdown(maxExpiresAt - Date.now());
+    const msg = count === 1
+      ? `Pesanan #${primary.order.id} telah diterima & berhasil! Struk dapat dilihat selama ${sisaStr} lewat tombol Status.`
+      : `${count} pesanan Anda telah diterima & berhasil! Struk dapat dilihat selama ${sisaStr} lewat tombol Status.`;
+    showToast(msg, 'success', 7000);
+  } else {
+    const msg = count === 1
+      ? `Pesanan #${primary.order.id} sedang berlangsung (${primary.order.status} • ${primary.order.status_pembayaran}). Klik tombol Status di atas untuk memantau.`
+      : `Anda memiliki ${count} pesanan (${validOrders.map(v => '#' + v.order.id).join(', ')}). Klik tombol Status di atas untuk melihat rinciannya.`;
+    showToast(msg, 'info', 7000);
   }
 }
 
