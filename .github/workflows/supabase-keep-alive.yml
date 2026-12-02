@@ -24,26 +24,41 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
-          node -e "
-            const { Client } = require('pg');
-            (async () => {
-              if (!process.env.DATABASE_URL) {
-                console.error('ERROR: Secret DATABASE_URL belum diatur di GitHub Repository Secrets.');
-                process.exit(1);
-              }
-              const client = new Client({
-                connectionString: process.env.DATABASE_URL,
-                ssl: { rejectUnauthorized: false }
-              });
-              try {
-                await client.connect();
-                const res = await client.query('SELECT NOW() AS server_time, (SELECT COUNT(*) FROM categories) AS total_categories');
-                console.log('Supabase aktif! Server time:', res.rows[0].server_time, '| Total categories:', res.rows[0].total_categories);
-              } finally {
-                await client.end();
-              }
-            })().catch(err => {
-              console.error('Gagal ping Supabase:', err.message);
+          node <<'EOF'
+          const { Client } = require('pg');
+
+          (async () => {
+            const raw = (process.env.DATABASE_URL || '').trim();
+            if (!raw) {
+              console.error('ERROR: Secret DATABASE_URL belum diatur di GitHub Repository Secrets.');
               process.exit(1);
+            }
+
+            // Ambil baris URL postgresql:// secara aman (kalau terlanjur ter-paste bersama "DATABASE_URL=" atau teks .env lain)
+            const match = raw.match(/postgres(?:ql)?:\/\/[^\s'"]+/i);
+            const connectionString = match ? match[0] : raw;
+
+            const client = new Client({
+              connectionString,
+              ssl: { rejectUnauthorized: false }
             });
-          "
+
+            try {
+              await client.connect();
+              const res = await client.query(
+                'SELECT NOW() AS server_time, (SELECT COUNT(*) FROM categories) AS total_categories'
+              );
+              console.log(
+                'Supabase aktif! Server time:',
+                res.rows[0].server_time,
+                '| Total categories:',
+                res.rows[0].total_categories
+              );
+            } finally {
+              await client.end().catch(() => {});
+            }
+          })().catch(err => {
+            console.error('Gagal ping Supabase:', err.message);
+            process.exit(1);
+          });
+          EOF
