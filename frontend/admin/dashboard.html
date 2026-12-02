@@ -78,14 +78,9 @@ Keluar ke: Halaman monitoring pesanan, kategori, atau menu.
         <div class="admin-topbar-title" id="greetingText">Selamat datang, Admin</div>
         <div class="admin-topbar-sub" id="dateText">Ringkasan performa kedai Uncle Jo</div>
       </div>
-      <div style="display:flex;align-items:center;gap:10px;">
-        <button onclick="loadDashboard()" class="btn btn-secondary btn-sm" style="width:auto;display:inline-flex;align-items:center;gap:6px;border-radius:10px;">
-          <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> Perbarui
-        </button>
-        <a href="orders.html" class="btn btn-primary btn-sm" style="width:auto;display:inline-flex;align-items:center;gap:6px;border-radius:10px;">
-          <i data-lucide="clipboard-list" style="width:14px;height:14px;"></i> Antrean Pesanan
-        </a>
-      </div>
+      <button type="button" onclick="logout()" class="mobile-logout-btn" title="Keluar" aria-label="Keluar">
+        <i data-lucide="log-out" style="width:16px;height:16px;"></i>
+      </button>
     </div>
 
     <!-- Page Content -->
@@ -263,9 +258,6 @@ Keluar ke: Halaman monitoring pesanan, kategori, atau menu.
       <a href="categories.html" class="admin-mobile-nav-item">
         <i data-lucide="tags" style="width:20px;height:20px;"></i> Kategori
       </a>
-      <button onclick="logout()" class="admin-mobile-nav-item">
-        <i data-lucide="log-out" style="width:20px;height:20px;"></i> Keluar
-      </button>
     </nav>
 
   </div>

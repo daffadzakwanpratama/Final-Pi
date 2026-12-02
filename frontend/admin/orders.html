@@ -78,11 +78,14 @@ Keluar ke: Mengirim update status pesanan / pelunasan ke API backend /api/orders
         <div class="admin-topbar-title">Antrean Pesanan</div>
         <div class="admin-topbar-sub">Kelola dan pantau proses pesanan masuk secara real-time</div>
       </div>
-      <div style="display:flex;align-items:center;">
+      <div style="display:flex;align-items:center;gap:8px;">
         <span id="liveStatusPill" style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:#f0fdf4;border:1px solid #bbf7d0;color:#15803d;font-size:0.75rem;font-weight:600;">
           <span style="width:7px;height:7px;border-radius:50%;background:#16a34a;"></span>
           Live
         </span>
+        <button type="button" onclick="logout()" class="mobile-logout-btn" title="Keluar" aria-label="Keluar">
+          <i data-lucide="log-out" style="width:16px;height:16px;"></i>
+        </button>
       </div>
     </div>
 
@@ -202,9 +205,6 @@ Keluar ke: Mengirim update status pesanan / pelunasan ke API backend /api/orders
       <a href="categories.html" class="admin-mobile-nav-item">
         <i data-lucide="tags" style="width:20px;height:20px;"></i> Kategori
       </a>
-      <button onclick="logout()" class="admin-mobile-nav-item">
-        <i data-lucide="log-out" style="width:20px;height:20px;"></i> Keluar
-      </button>
     </nav>
 
   </div>
